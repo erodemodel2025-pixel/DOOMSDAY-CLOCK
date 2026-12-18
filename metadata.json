@@ -1,0 +1,6 @@
+{
+  "name": "Meridian — Precision Clock & Time Studio",
+  "description": "Precision atomic-synced clock, global world clock, programmable alarm system, and customizable cinematic clock studio featuring the Doomsday countdown.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

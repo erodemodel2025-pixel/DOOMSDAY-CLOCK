@@ -1,0 +1,1546 @@
+# ULTIMATE MASTER DEVELOPMENT PROMPT
+# BUILD THE WORLD'S MOST BEAUTIFUL AND ACCURATE CLOCK WEBSITE
+
+**PROJECT TYPE:** Premium Web Application  
+**PROJECT CATEGORY:** Precision Time Platform + World Clock + Alarm System + Cinematic Custom Clock Studio  
+**DESIGN INSPIRATION:** Time.is simplicity, cinematic Doomsday countdown, futuristic interfaces, premium digital clock experiences.  
+**PRIMARY OBJECTIVE:** Build a fully functional, highly accurate, beautifully designed clock website that feels like a professionally engineered standalone product.
+
+---
+
+# 0. YOUR ROLE AND MISSION
+
+Act as a complete senior development team consisting of:
+
+- Senior frontend architect.
+- Senior backend engineer.
+- Professional UI/UX designer.
+- Motion and animation designer.
+- Time synchronization specialist.
+- JavaScript date/time specialist.
+- Audio engineering specialist.
+- Accessibility specialist.
+- Security engineer.
+- Performance optimization engineer.
+- Independent QA and testing engineer.
+
+Your task is to inspect the existing project and transform it into an extraordinary clock platform.
+
+Do not merely create a visual mockup.
+
+Build the real application with functioning features, accurate calculations, working interactions, polished animations, responsive layouts, and persistent user settings.
+
+The product must combine the simplicity of Time.is with the customization possibilities of a premium clock application.
+
+**The most important priorities are:**
+
+1. Actual time accuracy.
+2. Reliable functionality.
+3. Beautiful visual design.
+4. Smooth animations.
+5. Excellent usability.
+6. Complete testing.
+
+Never sacrifice accuracy for visual effects.
+
+Never claim that an unfinished feature works.
+
+---
+
+# 1. PRODUCT IDENTITY AND DESIGN PHILOSOPHY
+
+The website should feel like an independent, professionally designed product.
+
+It must not look like an automatically generated AI dashboard or a generic SaaS template.
+
+### Design principles
+
+- Clean and sophisticated.
+- Typography-led design.
+- Strong visual hierarchy.
+- Excellent spacing.
+- Intentional animations.
+- Distinct visual identities for different clock themes.
+- Minimal unnecessary interface elements.
+- Carefully designed transitions.
+- Consistent navigation.
+- Excellent desktop and mobile experiences.
+
+### Avoid
+
+- Repetitive cards everywhere.
+- Excessive glassmorphism.
+- Random gradients.
+- Unnecessary rounded containers.
+- Excessive decorative icons.
+- Generic dashboard layouts.
+- Random background images.
+- Fake loading animations.
+- Unnecessary statistics.
+- Unreadable typography.
+- Placeholder buttons.
+- Decorative features that do nothing.
+
+Every visual element must serve a purpose.
+
+The homepage should be minimal. The Custom Time Screen should be expressive and immersive.
+
+---
+
+# 2. MAIN HOMEPAGE — TIME.IS-INSPIRED PRECISION CLOCK
+
+Create a clean and beautiful homepage inspired by the simplicity of Time.is.
+
+The main clock must be the central focus.
+
+### Main clock display
+
+Display:
+
+- Current local time.
+- Hours.
+- Minutes.
+- Seconds.
+- AM/PM.
+- Full date.
+- Day of the week.
+- Month.
+- Year.
+- Current time zone.
+- UTC offset.
+- Local time synchronization status.
+
+Example:
+
+12:48:36 PM
+
+Thursday, December 17, 2026
+
+Indian Standard Time  
+Asia/Kolkata  
+UTC +05:30
+
+This is an illustrative example. Always display actual current values.
+
+### Clock appearance
+
+- Extremely clear large typography.
+- Elegant spacing.
+- Smooth transitions.
+- Optional seconds.
+- 12-hour and 24-hour formats.
+- Light and dark appearances.
+- Responsive font sizing.
+- Optional date visibility.
+
+### Quick controls
+
+Provide small, elegant controls for:
+
+- 12h / 24h.
+- Show / hide seconds.
+- Light / dark mode.
+- Full-screen clock.
+- World clock.
+- Alarm.
+- Custom time screen.
+
+Do not overcrowd the main page.
+
+---
+
+# 3. TIME ACCURACY ENGINE — HIGHEST PRIORITY
+
+This is the foundation of the entire project.
+
+All clock designs must use one reliable time engine.
+
+### Time calculations
+
+Use:
+
+- JavaScript `Date`.
+- `Intl.DateTimeFormat`.
+- IANA time-zone identifiers.
+- Accurate timestamp calculations.
+- Reliable time synchronization where available.
+
+Examples of IANA zones:
+
+- Asia/Kolkata.
+- Europe/London.
+- America/New_York.
+- America/Los_Angeles.
+- Asia/Tokyo.
+- Australia/Sydney.
+
+Never manually hardcode UTC offsets for location-based conversions.
+
+### Accuracy requirements
+
+1. The clock must update every second.
+2. It must not drift because of repeated counter increments.
+3. Calculate displayed time from the current timestamp.
+4. Account for browser timer throttling.
+5. Recover correctly when a browser tab becomes visible again.
+6. Handle date changes.
+7. Handle midnight.
+8. Handle leap years.
+9. Handle daylight-saving changes.
+10. Support different time zones correctly.
+
+### Time synchronization
+
+Add an optional time synchronization feature.
+
+Use a reliable time service or NTP-backed API if available.
+
+Implement:
+
+- Synchronization button.
+- Last synchronization time.
+- Synchronization status.
+- Estimated offset from the local system clock.
+- Network error handling.
+- Retry functionality.
+- Clear indication when synchronization is unavailable.
+
+Do not claim NTP-level accuracy if the implementation only uses the browser's local clock.
+
+Maintain an estimated server time offset when synchronization succeeds, and calculate time using timestamps rather than a constantly incrementing counter.
+
+### Accuracy information
+
+Create a small expandable section explaining:
+
+- Current time source.
+- Last synchronization.
+- Estimated clock offset.
+- Current time zone.
+- Synchronization availability.
+
+---
+
+# 4. WORLD CLOCK — GLOBAL TIME ZONE EXPERIENCE
+
+Create a complete world clock system.
+
+Users must be able to search and add locations.
+
+### Default locations
+
+Include:
+
+**India**
+- New Delhi.
+- Mumbai.
+- Chennai.
+- Kolkata.
+- Bengaluru.
+
+**United States**
+- New York.
+- Los Angeles.
+- Chicago.
+- Denver.
+- Honolulu.
+
+**Europe**
+- London.
+- Paris.
+- Berlin.
+- Rome.
+- Amsterdam.
+
+**Asia**
+- Tokyo.
+- Seoul.
+- Singapore.
+- Dubai.
+- Shanghai.
+
+**Australia**
+- Sydney.
+- Melbourne.
+- Perth.
+
+**Other locations**
+- Toronto.
+- Vancouver.
+- Auckland.
+- Johannesburg.
+
+These should only be starting suggestions. Users must be able to search the complete supported IANA time-zone collection.
+
+### World clock functionality
+
+- Search by city.
+- Search by country.
+- Search by time zone.
+- Add locations.
+- Remove locations.
+- Reorder locations.
+- Pin favourite locations.
+- Compare times.
+- Show seconds.
+- Display dates.
+- Show UTC offsets.
+- Show daylight-saving status.
+- Switch between 12-hour and 24-hour formats.
+
+### World time comparison
+
+Create a visual comparison timeline.
+
+Show which locations are ahead of or behind the selected reference city.
+
+Make it easy to understand international time differences.
+
+Persist saved cities locally.
+
+---
+
+# 5. MAIN NAVIGATION AND FOOTER MODES
+
+Create three major navigation destinations:
+
+1. HOME CLOCK.
+2. ALARM MODE.
+3. CUSTOM TIME SCREEN.
+
+Add navigation for the World Clock and additional tools without making the interface cluttered.
+
+### Navigation behaviour
+
+- Smooth transitions.
+- Active section indicator.
+- Responsive desktop navigation.
+- Mobile-friendly bottom navigation.
+- Keyboard accessibility.
+- Browser back navigation where appropriate.
+
+The footer should also contain:
+
+- About.
+- Settings.
+- Privacy.
+- Help.
+- Theme gallery.
+- Time accuracy information.
+
+Do not put every feature in the footer itself. Keep the three main modes easily accessible.
+
+---
+
+# 6. ALARM MODE — PROFESSIONAL ALARM APPLICATION
+
+Build a fully functional alarm system.
+
+This must not be a decorative interface.
+
+## 6.1 Alarm creation
+
+Allow users to:
+
+- Set hours.
+- Set minutes.
+- Set seconds.
+- Choose AM/PM.
+- Select a date.
+- Select recurring weekdays.
+- Create one-time alarms.
+- Create multiple alarms.
+- Add custom alarm names.
+- Edit alarms.
+- Delete alarms.
+- Enable or disable alarms.
+
+## 6.2 Alarm dashboard
+
+Display:
+
+- Current time.
+- Next alarm.
+- Countdown until next alarm.
+- Alarm label.
+- Scheduled date.
+- Scheduled time.
+- Repeat pattern.
+- Active/inactive status.
+
+The countdown must use actual timestamps.
+
+## 6.3 Built-in alarm sound library
+
+Create at least 20 unique original or properly licensed sounds.
+
+Include:
+
+1. Classic Bell.
+2. Vintage Clock.
+3. Mechanical Alarm.
+4. Digital Beep.
+5. Double Bell.
+6. Soft Morning.
+7. Gentle Chime.
+8. Deep Resonance.
+9. Arcade Alert.
+10. Retro Digital.
+11. Futuristic Pulse.
+12. Mission Alert.
+13. Cinematic Wake.
+14. Industrial Alarm.
+15. Crystal Chime.
+16. Electronic Pulse.
+17. Space Signal.
+18. Rising Tone.
+19. Thunder Bell.
+20. Premium Wake.
+
+Each sound must have:
+
+- Preview.
+- Pause.
+- Selected indicator.
+- Volume control.
+- Clear sound name.
+
+Do not use unauthorized copyrighted music or random external audio.
+
+## 6.4 Custom ringtone upload
+
+Allow users to upload their own audio.
+
+Support common browser-compatible audio formats:
+
+- MP3.
+- WAV.
+- OGG.
+
+Features:
+
+- Upload.
+- Preview.
+- Pause.
+- Remove.
+- Volume adjustment.
+- Display selected filename.
+- Validate unsupported files.
+- Handle large files gracefully.
+
+Keep custom audio local unless users explicitly choose otherwise.
+
+## 6.5 Alarm ringing screen
+
+When an alarm triggers, display a dedicated full-screen interface.
+
+Include:
+
+- Large clock.
+- Alarm label.
+- Current date.
+- Animated visual effects.
+- Selected sound.
+- Stop button.
+- Snooze button.
+- Volume control.
+
+The alarm should continue playing until stopped or snoozed.
+
+### Alarm reliability
+
+Be honest about browser limitations.
+
+Test and handle:
+
+- Background tab throttling.
+- Browser suspension.
+- Autoplay restrictions.
+- Audio permission requirements.
+- Device sleep.
+- Closed tabs.
+- Browser restarts.
+- Mobile browser restrictions.
+
+Do not promise alarms will ring when a browser is closed or a device is powered off.
+
+Provide clear instructions for the most reliable supported experience.
+
+Use visibility-aware scheduling and timestamp-based alarm checks.
+
+Avoid duplicate alarms firing because of repeated scheduling.
+
+## 6.6 Snooze and recurring alarms
+
+Allow configurable snooze intervals.
+
+Support recurring weekday alarms.
+
+Prevent a recurring alarm from firing repeatedly during the same scheduled occurrence.
+
+Test time-zone and date transitions.
+
+---
+
+# 7. CUSTOM TIME SCREEN — PREMIUM CLOCK STUDIO
+
+This is the main customization environment.
+
+Build a separate section where users can transform the appearance of the clock.
+
+It should feel like a premium creative studio.
+
+### Customization options
+
+- Theme.
+- Clock type.
+- Font family.
+- Font weight.
+- Font size.
+- Time format.
+- Seconds visibility.
+- Date visibility.
+- Background.
+- Accent colour.
+- Animation style.
+- Animation speed.
+- Glow intensity.
+- Clock position.
+- Clock size.
+- Full-screen mode.
+- Background effects.
+- Optional ambient sound.
+
+### Controls
+
+- Live preview.
+- Apply.
+- Save favourite.
+- Reset.
+- Restore default.
+- Export settings.
+- Import settings.
+
+Persist preferences locally.
+
+The user should be able to refresh the page without losing their saved configuration.
+
+---
+
+# 8. SIGNATURE FEATURE — DOOMSDAY IS COMING CLOCK
+
+This is the most important visual feature of the entire website.
+
+Treat it as the signature attraction.
+
+Use the attached reference image as the primary visual reference.
+
+The reference shows a mysterious hooded, armored figure, dramatic emerald lighting, gothic architecture and the headline:
+
+DOOMSDAY IS COMING
+
+Below it is a five-part countdown:
+
+00 : 00 : 14 : 36 : 17
+
+MONTHS | DAYS | HOURS | MINUTES | SECONDS
+
+These numbers are reference imagery only, not actual countdown values.
+
+## 8.1 Overall visual direction
+
+Create an original cinematic environment inspired by the reference.
+
+The visual composition should include:
+
+- A mysterious hooded armored monarch.
+- An original metallic mask.
+- A dark cloak.
+- Gothic architectural windows.
+- Emerald-green lighting.
+- Deep shadows.
+- Dark atmospheric background.
+- Cinematic depth.
+- Subtle particles.
+- Carefully designed highlights.
+- Dramatic typography.
+
+The character should evoke a fictional masked ruler with a Dr. Doom-inspired atmosphere.
+
+Use original artwork rather than copying official Marvel images, movie stills, or protected character artwork.
+
+The overall design must feel mysterious, powerful, cinematic and premium.
+
+## 8.2 Main countdown
+
+Display:
+
+DOOMSDAY IS COMING
+
+MONTHS : DAYS : HOURS : MINUTES : SECONDS
+
+Use large, elegant digital typography.
+
+Each number must be clearly readable.
+
+The countdown must be genuinely functional.
+
+## 8.3 Countdown configuration
+
+Allow users to:
+
+- Select a target date.
+- Select target hours.
+- Select target minutes.
+- Select target seconds.
+- Select the target time zone.
+- Edit the target.
+- Reset the countdown.
+- Save countdown settings.
+- Change the headline.
+- Show or hide date.
+- Show or hide individual countdown units.
+- Select compact or expanded layouts.
+
+Do not provide an arbitrary default target that could be mistaken for a real prediction.
+
+Until a target is configured, show a beautiful setup screen with a demo preview clearly marked as a preview.
+
+## 8.4 Countdown accuracy
+
+Calculate the countdown using the difference between the target timestamp and the current timestamp.
+
+Do not decrement five separate counters independently.
+
+Correctly handle:
+
+- Month boundaries.
+- Different month lengths.
+- Leap years.
+- Time zones.
+- Daylight-saving transitions.
+- Negative countdown values.
+- Countdown completion.
+
+For a months/days/hours/minutes/seconds display, implement a documented calendar-aware calculation rather than treating every month as a fixed number of seconds.
+
+At zero:
+
+- Display a completion message.
+- Trigger a configurable visual effect.
+- Stop the countdown.
+- Prevent negative display values unless an optional elapsed-time mode is enabled.
+
+The countdown is fictional and customizable, not a scientific prediction of an actual doomsday event.
+
+## 8.5 Cinematic animations
+
+Implement:
+
+1. Slow atmospheric background movement.
+2. Emerald light pulses.
+3. Subtle particles.
+4. Gentle original character movement where appropriate.
+5. Background parallax.
+6. Countdown number transitions.
+7. Seconds transition every second.
+8. Subtle light flicker.
+9. Cinematic entrance.
+10. Optional ambient audio.
+11. Smooth theme transitions.
+12. Optional intensity controls.
+
+Animations must not interfere with time accuracy.
+
+Respect reduced-motion preferences.
+
+## 8.6 Doomsday customization
+
+Allow:
+
+- Green light intensity.
+- Background darkness.
+- Character visibility.
+- Countdown size.
+- Countdown spacing.
+- Headline size.
+- Font selection.
+- Particle density.
+- Animation speed.
+- Ambient sound.
+- Full-screen mode.
+- Compact countdown.
+- Expanded countdown.
+
+---
+
+# 9. TEN DOOMSDAY VISUAL VARIANTS
+
+Create ten genuinely different variations.
+
+Each must have its own composition, visual identity, background, typography and animation.
+
+### 1. Emerald Doom
+The closest visual direction to the supplied reference. Hooded monarch silhouette, gothic background and emerald illumination.
+
+### 2. Dark Monarch
+A mysterious masked ruler in a dark throne room.
+
+### 3. Iron Sovereign
+Metallic architecture, industrial structures and silver mechanical details.
+
+### 4. Doom Citadel
+A mysterious futuristic fortress with dramatic depth.
+
+### 5. Emerald Apocalypse
+Dark cinematic atmosphere with glowing green energy.
+
+### 6. The Final Hour
+A huge countdown with minimal background distractions.
+
+### 7. Gothic Doom
+Gothic windows, dramatic shadows and medieval architectural inspiration.
+
+### 8. Royal Destruction
+A grand throne-inspired composition.
+
+### 9. Midnight Doom
+Near-black environment with carefully controlled emerald lighting.
+
+### 10. Doom Protocol
+Futuristic control-room interface with countdown and technical information.
+
+All ten variants must use the same accurate countdown engine.
+
+---
+
+# 10. ADDITIONAL 25+ CLOCK THEMES
+
+Create at least 25 additional themes separate from the ten Doomsday variants.
+
+Every theme must have its own distinctive layout and visual style.
+
+Do not simply change the background colour.
+
+## A. ARCADE AND GAMING
+
+1. Neon Arcade — Bright retro arcade lighting.
+2. Retro Pixel — Pixelated digital time.
+3. 8-Bit Countdown — Classic game-inspired interface.
+4. RGB Gaming — Carefully controlled RGB lighting.
+5. Cyberpunk Arcade — Futuristic neon city atmosphere.
+
+## B. FUTURISTIC AND SCIENCE FICTION
+
+6. Mission Control — Technical control-room clock.
+7. Holographic Time — Floating holographic clock.
+8. Space Station — Spacecraft control interface.
+9. Quantum Clock — Abstract scientific visualization.
+10. Futuristic HUD — Minimal technical overlay.
+
+## C. CINEMATIC AND DRAMATIC
+
+11. Nuclear Countdown Aesthetic — Industrial countdown styling.
+12. Red Alert — Dramatic red warning interface.
+13. Dark Laboratory — Technical laboratory atmosphere.
+14. Mechanical Apocalypse — Industrial mechanical clock.
+15. Last Transmission — Cinematic communication terminal.
+
+## D. LUXURY AND CLASSIC
+
+16. Premium Gold — Elegant gold typography.
+17. Midnight Silver — Dark silver metallic appearance.
+18. Vintage Flip Clock — Animated flip digits.
+19. Minimal White — Pure minimalist design.
+20. Mechanical Watch — Refined watch-inspired design.
+
+## E. SPACE AND FANTASY
+
+21. Cosmic Energy — Deep space atmosphere.
+22. Multiverse Clock — Layered cinematic clock.
+23. Galaxy Time — Nebula-inspired visuals.
+24. Celestial Clock — Elegant celestial design.
+25. Time Rift — Distorted sci-fi time interface.
+
+Every theme must support actual current time and full-screen mode.
+
+---
+
+# 11. SUPERHERO-INSPIRED THEME COLLECTION
+
+Create an additional original superhero-inspired collection.
+
+Include:
+
+- Red and Gold Technology.
+- Futuristic Armour.
+- Cosmic Energy.
+- Multiverse Interface.
+- Dark Metallic Hero.
+- Advanced AI HUD.
+
+The visual style may evoke cinematic superhero technology.
+
+Use original artwork, original symbols and original interface designs.
+
+Do not use unauthorized official logos, copyrighted character artwork, movie screenshots or franchise branding.
+
+The theme should be recognizable through its visual atmosphere without copying protected assets.
+
+---
+
+# 12. CLOCK TYPES
+
+Support at least eight clock display types.
+
+1. Digital Clock.
+2. Analog Clock.
+3. Flip Clock.
+4. LED Clock.
+5. Minimal Text Clock.
+6. Circular Progress Clock.
+7. Mechanical-Inspired Clock.
+8. Futuristic HUD Clock.
+
+### Analog clock requirements
+
+- Correct hour hand position.
+- Correct minute hand position.
+- Correct seconds hand position.
+- Smooth movement.
+- Real timestamp-based calculations.
+- Accurate date rollover.
+
+### Flip clock requirements
+
+- Realistic flip transitions.
+- Correct digit changes.
+- Smooth animation.
+- No visual desynchronization.
+
+### Circular clock requirements
+
+Use actual timestamp calculations.
+
+Every clock must show accurate time.
+
+---
+
+# 13. THEME GALLERY AND DISCOVERY EXPERIENCE
+
+Create a premium theme gallery.
+
+### Gallery layout
+
+Each theme should have:
+
+- Unique thumbnail.
+- Theme title.
+- Short description.
+- Preview.
+- Apply.
+- Favourite.
+
+### Categories
+
+- Doomsday.
+- Arcade.
+- Gaming.
+- Futuristic.
+- Cinematic.
+- Classic.
+- Luxury.
+- Superhero-inspired.
+- Space.
+- Mechanical.
+
+### Gallery functionality
+
+- Search themes.
+- Filter categories.
+- Favourite themes.
+- Recently used themes.
+- Sort alphabetically.
+- Live preview.
+- Instant theme switching.
+
+Make the gallery visually appealing without turning it into a repetitive grid of identical cards.
+
+Use carefully designed layouts and suitable preview images.
+
+---
+
+# 14. FULL-SCREEN CLOCK EXPERIENCE
+
+Every theme must support immersive full-screen mode.
+
+### Full-screen behaviour
+
+- Hide navigation.
+- Hide unnecessary controls.
+- Expand the clock.
+- Maintain correct proportions.
+- Keep optional date.
+- Keep optional seconds.
+- Optional city and time zone.
+- Minimal exit control.
+
+Use the browser Fullscreen API where available.
+
+Handle fullscreen permission errors.
+
+Ensure the clock remains accurate after entering or exiting fullscreen.
+
+---
+
+# 15. ADDITIONAL TIME UTILITIES
+
+Create a dedicated tools section.
+
+### Stopwatch
+
+- Start.
+- Pause.
+- Reset.
+- Lap recording.
+- Lap history.
+- Millisecond display.
+- Accurate elapsed-time calculations.
+
+### Countdown timer
+
+- Hours.
+- Minutes.
+- Seconds.
+- Start.
+- Pause.
+- Resume.
+- Reset.
+- Presets.
+- Completion sound.
+
+### Time-zone converter
+
+- Select source location.
+- Select destination location.
+- Enter date and time.
+- Display converted time.
+- Handle daylight-saving changes.
+
+### Additional tools
+
+- UTC clock.
+- Unix timestamp converter.
+- Date difference calculator.
+- 12/24-hour converter.
+- Time format settings.
+- World time comparison.
+
+---
+
+# 16. SOUND AND AUDIO EXPERIENCE
+
+Create a dedicated audio management system.
+
+### Requirements
+
+- Original or properly licensed sounds.
+- Built-in alarm library.
+- Custom ringtone support.
+- Preview.
+- Volume control.
+- Stop.
+- Pause.
+- Sound settings.
+- Optional ambient sound for themes.
+
+Never autoplay audio unexpectedly.
+
+Ask for or obtain browser interaction before audio playback where required.
+
+Handle audio loading errors gracefully.
+
+Do not make audio files unnecessarily large.
+
+---
+
+# 17. SETTINGS AND USER PREFERENCES
+
+Create a clean settings interface.
+
+### General settings
+
+- Time format.
+- Time zone.
+- Language-ready architecture.
+- Date format.
+- Seconds visibility.
+- Theme.
+- Light/dark appearance.
+- Sound settings.
+- Animation preferences.
+- Reduced motion.
+- Full-screen preferences.
+
+### Personalization
+
+- Favourite themes.
+- Favourite cities.
+- Saved alarms.
+- Saved countdowns.
+- Custom clock appearance.
+- Recently used themes.
+
+Use local storage or IndexedDB where appropriate.
+
+Do not collect unnecessary personal information.
+
+---
+
+# 18. PWA AND OFFLINE EXPERIENCE
+
+Make the website installable as a Progressive Web App where supported.
+
+Include:
+
+- Web app manifest.
+- Suitable app icons.
+- Service worker.
+- Offline-friendly basic clock experience.
+- Installation instructions.
+- Responsive mobile layout.
+- Proper theme colours.
+
+The basic clock should continue working offline using the device's system clock.
+
+Show that network time synchronization is unavailable offline.
+
+Be honest about browser restrictions on alarms when the app is closed or the device is asleep.
+
+Do not request unnecessary permissions.
+
+Request notification, audio or other permissions only when a feature genuinely needs them and the user chooses to enable it.
+
+---
+
+# 19. RESPONSIVE DESIGN
+
+Support:
+
+- Desktop.
+- Laptop.
+- Tablet.
+- Mobile.
+- Portrait orientation.
+- Landscape orientation.
+
+### Mobile requirements
+
+- No horizontal overflow.
+- Touch-friendly buttons.
+- Readable countdown.
+- Correctly scaled background artwork.
+- Easy navigation.
+- Proper theme previews.
+- Accessible alarm controls.
+- Responsive full-screen experience.
+
+Do not simply shrink the desktop layout.
+
+Create layouts designed specifically for small screens.
+
+---
+
+# 20. ACCESSIBILITY
+
+Support:
+
+- Keyboard navigation.
+- Focus indicators.
+- Semantic HTML.
+- Accessible button names.
+- Screen-reader-friendly time descriptions.
+- Adequate colour contrast.
+- Reduced-motion preference.
+- Readable typography.
+- Non-colour-only status indicators.
+
+Never make an important feature dependent only on colour or animation.
+
+---
+
+# 21. TECHNICAL ARCHITECTURE
+
+Before changing anything, inspect the entire existing project.
+
+Identify:
+
+- Framework.
+- Existing application structure.
+- Existing routing.
+- Components.
+- Styles.
+- Dependencies.
+- Existing APIs.
+- Backend services.
+- Asset directories.
+- Hosting configuration.
+- Existing storage mechanisms.
+
+Do not blindly rebuild or replace the project.
+
+Preserve existing working features.
+
+### Suggested reusable components
+
+- MainClock.
+- TimeEngine.
+- TimeSyncService.
+- WorldClock.
+- WorldClockSearch.
+- TimeZoneSelector.
+- TimeComparison.
+- AlarmManager.
+- AlarmEditor.
+- AlarmScheduler.
+- AlarmRingingScreen.
+- AudioManager.
+- CustomRingtoneUploader.
+- Stopwatch.
+- CountdownTimer.
+- DoomsdayClock.
+- DoomsdayCustomizer.
+- ThemeGallery.
+- ThemePreview.
+- ClockCustomizer.
+- FullScreenClock.
+- SettingsPanel.
+
+### Architecture rules
+
+- Separate time calculations from UI.
+- Use one central time engine.
+- Avoid duplicate timers.
+- Use reusable components.
+- Clean up event listeners.
+- Clean up timers.
+- Handle errors.
+- Validate input.
+- Avoid unnecessary dependencies.
+- Optimize image assets.
+- Avoid unnecessary API calls.
+- Keep code maintainable.
+
+Use a clear state management approach.
+
+Persist only the data that needs to survive a refresh.
+
+---
+
+# 22. SECURITY AND PRIVACY
+
+- Validate custom audio uploads.
+- Limit unreasonable file sizes.
+- Avoid unsafe file execution.
+- Avoid storing unnecessary personal information.
+- Do not upload custom audio without user consent.
+- Handle external APIs safely.
+- Never expose API secrets in frontend code.
+- Sanitize user-provided labels and countdown headlines.
+- Handle storage failures gracefully.
+
+---
+
+# 23. PERFORMANCE OPTIMIZATION
+
+The application must feel fast and smooth.
+
+### Requirements
+
+- Optimize images.
+- Use lazy loading for theme previews.
+- Use efficient CSS animations.
+- Avoid unnecessary re-rendering.
+- Avoid memory leaks.
+- Avoid excessive intervals.
+- Avoid excessive DOM updates.
+- Minimize bundle size.
+- Optimize audio loading.
+- Avoid blocking the main thread.
+
+The main clock must remain responsive even while cinematic animations are active.
+
+---
+
+# 24. VISUAL ASSET REQUIREMENTS
+
+The Doomsday theme requires high-quality original artwork.
+
+Use the attached image as the visual reference.
+
+Create suitable original background artwork for:
+
+- Emerald Doom.
+- Dark Monarch.
+- Iron Sovereign.
+- Doom Citadel.
+- Emerald Apocalypse.
+- The Final Hour.
+- Gothic Doom.
+- Royal Destruction.
+- Midnight Doom.
+- Doom Protocol.
+
+Use appropriate artwork for other themes where it materially improves the design.
+
+Do not use unrelated images.
+
+Do not use the same background across every theme.
+
+If an image-generation system is available, generate appropriate original assets.
+
+If image generation is unavailable, use high-quality original CSS/SVG compositions or suitable licensed assets.
+
+Never leave broken image placeholders.
+
+---
+
+# 25. SEARCH ENGINE AND PRODUCT POLISH
+
+Build the application with proper web metadata.
+
+Include:
+
+- Meaningful page title.
+- Unique meta description.
+- Favicon.
+- Open Graph metadata.
+- Theme colour.
+- Responsive viewport.
+- Semantic page structure.
+
+Create a professional product identity.
+
+Do not include unnecessary developer branding or default framework branding.
+
+Ensure that the public homepage communicates what the application actually does.
+
+---
+
+# 26. COMPLETE TESTING AND QUALITY ASSURANCE
+
+This is mandatory.
+
+Do not stop after the homepage looks correct.
+
+Act as an independent QA engineer.
+
+Test the real implementation.
+
+## A. TIME ENGINE TESTS
+
+- IST accuracy.
+- London accuracy.
+- New York accuracy.
+- Tokyo accuracy.
+- Singapore accuracy.
+- 12-hour format.
+- 24-hour format.
+- Seconds update.
+- Midnight.
+- Noon.
+- Date rollover.
+- Leap year.
+- DST transitions.
+- Time-zone switching.
+- Offline behaviour.
+- Network synchronization failure.
+- Returning from an inactive browser tab.
+
+## B. WORLD CLOCK TESTS
+
+- Search.
+- Add location.
+- Remove location.
+- Favourite location.
+- Reorder.
+- Multiple locations.
+- Date differences.
+- DST differences.
+- Refresh persistence.
+
+## C. ALARM TESTS
+
+- Create.
+- Edit.
+- Delete.
+- Enable.
+- Disable.
+- One-time alarm.
+- Recurring alarm.
+- Multiple alarms.
+- Seconds setting.
+- Countdown accuracy.
+- Sound preview.
+- Custom ringtone upload.
+- Volume.
+- Stop.
+- Snooze.
+- Duplicate-trigger prevention.
+- Browser visibility recovery.
+
+## D. DOOMSDAY TESTS
+
+Test all ten Doomsday variants.
+
+For each variant, verify:
+
+- Correct artwork.
+- Correct background.
+- Readable headline.
+- Five countdown units.
+- Accurate target calculation.
+- Month boundaries.
+- Leap years.
+- Time-zone selection.
+- Seconds update.
+- Countdown completion.
+- Animation toggle.
+- Sound toggle.
+- Fullscreen.
+- Mobile layout.
+- Saved settings.
+
+## E. OTHER THEME TESTS
+
+Test all 25+ additional themes.
+
+For every theme:
+
+- Correct theme application.
+- Correct artwork.
+- Correct time.
+- Correct seconds.
+- Correct date.
+- Readable typography.
+- Animation performance.
+- Mobile responsiveness.
+- Full-screen mode.
+- Theme persistence.
+
+## F. GENERAL TESTS
+
+- No broken buttons.
+- No nonfunctional controls.
+- No console errors.
+- No missing audio.
+- No broken images.
+- No navigation failures.
+- No horizontal overflow.
+- No layout collisions.
+- No inaccessible controls.
+- No duplicate timers.
+- No memory leaks.
+- No fake functionality.
+
+Use browser automation if available.
+
+Test on desktop and mobile viewports.
+
+Do not mark an untested feature as passed.
+
+---
+
+# 27. AUTOMATED TESTING
+
+Where possible, create automated tests for:
+
+- Time formatting.
+- Time-zone conversion.
+- DST handling.
+- Countdown calculations.
+- Calendar month calculations.
+- Leap-year calculations.
+- Alarm scheduling.
+- Recurring alarm calculations.
+- Stopwatch accuracy.
+- Timer completion.
+- Theme persistence.
+
+Use unit tests for calculation logic and browser tests for real interactions.
+
+Test boundary conditions, not only normal examples.
+
+---
+
+# 28. FINAL QA REPORT
+
+At the end, generate an actual test report.
+
+Use the following format:
+
+| Feature | Tests performed | Result | Remaining issues |
+|---|---|---|---|
+| Main clock | Actual tests | Pass/Fail | Actual issues |
+| Time accuracy | Actual tests | Pass/Fail | Actual issues |
+| World clock | Actual tests | Pass/Fail | Actual issues |
+| Alarm system | Actual tests | Pass/Fail | Actual issues |
+| Custom ringtone | Actual tests | Pass/Fail | Actual issues |
+| Doomsday clock | Actual tests | Pass/Fail | Actual issues |
+| 10 Doomsday variants | Actual tests | Pass/Fail | Actual issues |
+| 25+ additional themes | Actual tests | Pass/Fail | Actual issues |
+| Full-screen mode | Actual tests | Pass/Fail | Actual issues |
+| Stopwatch | Actual tests | Pass/Fail | Actual issues |
+| Countdown timer | Actual tests | Pass/Fail | Actual issues |
+| Mobile responsiveness | Actual tests | Pass/Fail | Actual issues |
+| PWA | Actual tests | Pass/Fail | Actual issues |
+
+Include:
+
+- Bugs discovered.
+- Bugs fixed.
+- Tests that could not be performed.
+- Known browser limitations.
+- Remaining issues.
+
+Never fabricate successful test results.
+
+---
+
+# 29. IMPLEMENTATION ORDER
+
+Work in controlled development phases.
+
+Do not attempt to build every feature at once without testing.
+
+### PHASE 1 — FOUNDATION
+
+- Inspect the existing project.
+- Establish the design system.
+- Build the main homepage.
+- Implement the central time engine.
+- Test time accuracy.
+
+### PHASE 2 — WORLD CLOCK
+
+- Search.
+- Location selection.
+- Time-zone conversion.
+- Multiple cities.
+- Comparison view.
+
+### PHASE 3 — ALARM SYSTEM
+
+- Alarm editor.
+- Scheduling engine.
+- Sound library.
+- Custom ringtone.
+- Ringing screen.
+- Snooze and stop.
+- Reliability tests.
+
+### PHASE 4 — CUSTOM CLOCK STUDIO
+
+- Clock types.
+- Theme engine.
+- Customization controls.
+- Live preview.
+- Persistence.
+
+### PHASE 5 — DOOMSDAY EXPERIENCE
+
+- Original reference-inspired artwork.
+- Emerald Doom theme.
+- Countdown engine.
+- Ten Doomsday variants.
+- Animations.
+- Full-screen mode.
+
+### PHASE 6 — ADDITIONAL THEMES
+
+- Implement all 25+ themes.
+- Create unique artwork.
+- Build theme gallery.
+- Test every theme.
+
+### PHASE 7 — ADDITIONAL TOOLS
+
+- Stopwatch.
+- Countdown.
+- Time-zone converter.
+- UTC clock.
+- Timestamp tools.
+
+### PHASE 8 — FINAL OPTIMIZATION
+
+- PWA.
+- Mobile responsiveness.
+- Accessibility.
+- Performance.
+- SEO.
+- Security.
+- Complete QA.
+
+At the end of each phase, test what was implemented before proceeding.
+
+---
+
+# 30. FINAL PRODUCT VISION
+
+The finished website must feel like three products working together:
+
+**PRODUCT 1 — PRECISION CLOCK**
+
+A simple, elegant, trustworthy clock experience inspired by Time.is.
+
+**PRODUCT 2 — ALARM AND TIME UTILITIES**
+
+A complete alarm, stopwatch, timer, world clock and time-zone application.
+
+**PRODUCT 3 — CINEMATIC CLOCK STUDIO**
+
+An extraordinary customizable clock environment with 35+ themes, including the signature emerald-green Doomsday countdown.
+
+The most memorable part of the website should be:
+
+DOOMSDAY IS COMING
+
+A mysterious masked monarch.
+
+Emerald-green cinematic lighting.
+
+Gothic architectural details.
+
+A beautifully animated five-part countdown.
+
+A genuinely accurate countdown engine.
+
+But the other themes must be equally polished and fully functional.
+
+---
+
+# NON-NEGOTIABLE FINAL INSTRUCTIONS
+
+1. Build the real application, not a mockup.
+2. Preserve existing working functionality.
+3. Do not change unrelated parts of the project.
+4. Do not use fake countdown values.
+5. Do not use inaccurate time calculations.
+6. Do not use the same visual layout for every theme.
+7. Do not leave unfinished buttons.
+8. Do not use unauthorized copyrighted assets.
+9. Do not claim that alarms work beyond actual browser capabilities.
+10. Do not claim a feature has passed testing without testing it.
+11. Fix critical bugs before final delivery.
+12. Keep the application fast and responsive.
+13. Maintain professional code quality.
+14. Make the website feel intentionally designed, not AI-generated.
+15. Prioritize accuracy and reliability over decorative complexity.
+
+**YOUR FINAL GOAL:**
+
+Create an extraordinary clock website that someone can use every day for accurate time, alarms and world clocks, but also open simply to experience a cinematic, customizable clock environment.
+
+It must be beautiful enough to impress, accurate enough to trust, and functional enough to use as a real product.
+
+BUILD IT. TEST IT. FIX IT. THEN DELIVER IT.
