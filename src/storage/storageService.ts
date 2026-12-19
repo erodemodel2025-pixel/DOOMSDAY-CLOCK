@@ -20,6 +20,8 @@ const KEYS = {
   recentThemes: 'meridian_recent_themes_v1',
   doomsdayConfig: 'meridian_doomsday_config_v1',
   customRingtonesMeta: 'meridian_custom_ringtones_meta_v1',
+  cinematicThemeId: 'meridian_cinematic_theme_v1',
+  favCinematicThemes: 'meridian_fav_cinematic_themes_v1',
 };
 
 export function getDefaultSettings(): GeneralSettings {
@@ -193,6 +195,27 @@ export function loadCustomRingtonesMeta(): CustomRingtoneMeta[] {
 
 export function saveCustomRingtonesMeta(list: CustomRingtoneMeta[]): void {
   writeJson(KEYS.customRingtonesMeta, list);
+}
+
+export function loadCinematicThemeId(): string {
+  return readJson<string>(KEYS.cinematicThemeId, 'cinema-midnight-monument');
+}
+
+export function saveCinematicThemeId(themeId: string): void {
+  writeJson(KEYS.cinematicThemeId, themeId);
+}
+
+export function loadFavCinematicThemes(): string[] {
+  const saved = readJson<string[]>(KEYS.favCinematicThemes, [
+    'cinema-midnight-monument',
+    'marvel-infinity',
+    'tvk-vijay-rally',
+  ]);
+  return Array.isArray(saved) ? saved : [];
+}
+
+export function saveFavCinematicThemes(ids: string[]): void {
+  writeJson(KEYS.favCinematicThemes, ids);
 }
 
 // IndexedDB storage for custom uploaded audio blobs (supports up to 10 MB safely)

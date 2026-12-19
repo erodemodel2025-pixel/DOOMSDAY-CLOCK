@@ -12,7 +12,19 @@ import {
   isDaylightSavingActive,
   zonedWallTimeToEpochMs,
 } from '../timeEngine';
-import { BUILT_IN_ALARM_SOUNDS } from '../../audio/audioEngine';
+import { audioEngine, BUILT_IN_ALARM_SOUNDS } from '../../audio/audioEngine';
+import {
+  CINEMATIC_THEME_CATEGORIES,
+  CINEMATIC_THEMES,
+} from '../../data/cinematicThemes';
+import {
+  DOOMSDAY_FAQS,
+  DOOMSDAY_HISTORICAL_TIMELINE,
+  EPIC_WALLPAPERS,
+  GLOBAL_CHALLENGES,
+  GLOBAL_MONITORING_NODES,
+  OFFICIAL_BULLETIN_STATUS,
+} from '../../data/doomsdayBulletinData';
 import { THEME_REGISTRY } from '../../themes/themeRegistry';
 import type { AlarmItem } from '../../types/clock';
 
@@ -192,5 +204,72 @@ describe('Theme Registry & Built-In Sound Library Completeness', () => {
     expect(BUILT_IN_ALARM_SOUNDS.length).toBe(20);
     const uniqueSoundIds = new Set(BUILT_IN_ALARM_SOUNDS.map((s) => s.id));
     expect(uniqueSoundIds.size).toBe(20);
+  });
+});
+
+describe('Doomsday Clock: The Final Second Data Integrity', () => {
+  it('reflects the verified January 27, 2026 Bulletin setting (85 seconds to midnight)', () => {
+    expect(OFFICIAL_BULLETIN_STATUS.secondsToMidnight).toBe(85);
+    expect(OFFICIAL_BULLETIN_STATUS.announcedDate).toContain('2026');
+  });
+
+  it('maintains chronological historical timeline from 1947 through 2026', () => {
+    expect(DOOMSDAY_HISTORICAL_TIMELINE[0].year).toBe(1947);
+    const last = DOOMSDAY_HISTORICAL_TIMELINE[DOOMSDAY_HISTORICAL_TIMELINE.length - 1];
+    expect(last.year).toBe(2026);
+    expect(last.secondsToMidnight).toBe(85);
+
+    for (let i = 1; i < DOOMSDAY_HISTORICAL_TIMELINE.length; i += 1) {
+      expect(DOOMSDAY_HISTORICAL_TIMELINE[i].year).toBeGreaterThan(
+        DOOMSDAY_HISTORICAL_TIMELINE[i - 1].year
+      );
+    }
+  });
+
+  it('provides 8 unique wallpapers with zero duplicate image paths', () => {
+    expect(EPIC_WALLPAPERS.length).toBe(8);
+    const uniqueIds = new Set(EPIC_WALLPAPERS.map((w) => w.id));
+    expect(uniqueIds.size).toBe(8);
+
+    const imageUrls = EPIC_WALLPAPERS.map((w) => w.imageUrl).filter(Boolean);
+    expect(new Set(imageUrls).size).toBe(imageUrls.length);
+  });
+
+  it('includes all 5 global challenge vectors, monitoring nodes, and FAQs', () => {
+    expect(GLOBAL_CHALLENGES.length).toBe(5);
+    expect(GLOBAL_MONITORING_NODES.length).toBeGreaterThanOrEqual(7);
+    expect(DOOMSDAY_FAQS.length).toBeGreaterThanOrEqual(5);
+  });
+});
+
+describe('10-Universe Multi-Theme Wallpaper & Persistent Audio Engine', () => {
+  it('covers all 10 requested theme categories cleanly with zero duplicate wallpaper images', () => {
+    const requiredCategories = CINEMATIC_THEME_CATEGORIES.filter((c) => c !== 'All');
+    expect(requiredCategories.length).toBe(10);
+
+    requiredCategories.forEach((cat) => {
+      expect(CINEMATIC_THEMES.some((t) => t.category === cat)).toBe(true);
+    });
+
+    const nonMinimalThemes = CINEMATIC_THEMES.filter((t) => !t.isMinimal);
+    const minimalThemes = CINEMATIC_THEMES.filter((t) => t.isMinimal);
+
+    expect(minimalThemes.length).toBe(2);
+    expect(minimalThemes.map((t) => t.id).sort()).toEqual(['minimal-pure-black', 'minimal-white']);
+
+    // Every non-minimal theme has a unique, non-empty background image
+    nonMinimalThemes.forEach((t) => {
+      expect(Boolean(t.imageUrl)).toBe(true);
+    });
+    const urls = nonMinimalThemes.map((t) => t.imageUrl);
+    expect(new Set(urls).size).toBe(urls.length);
+  });
+
+  it('exposes continuous clock ticking and superhero alarm controls cleanly', () => {
+    expect(typeof audioEngine.setContinuousTickEnabled).toBe('function');
+    expect(typeof audioEngine.pauseTickingForAlarm).toBe('function');
+    expect(typeof audioEngine.resumeTickingAfterAlarm).toBe('function');
+    expect(typeof audioEngine.playSuperheroTimeUpFanfare).toBe('function');
+    expect(audioEngine.isContinuousTickEnabled()).toBe(false);
   });
 });

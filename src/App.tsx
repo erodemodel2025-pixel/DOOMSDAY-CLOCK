@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlarmClock,
   Clock,
@@ -6,12 +6,15 @@ import {
   Globe,
   Palette,
   Timer,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { audioEngine } from './audio/audioEngine';
 import { AlarmManagerView } from './components/AlarmManagerView';
 import { AlarmRingingModal } from './components/AlarmRingingModal';
+import { CinematicIntro } from './components/CinematicIntro';
 import { ClockStudioView } from './components/ClockStudioView';
-import { DoomsdayClockView } from './components/DoomsdayClockView';
+import { DoomsdayFinalSecondView } from './components/DoomsdayFinalSecondView';
 import { HomeClockView } from './components/HomeClockView';
 import { OfflineBanner, PWAInstallButton } from './components/PWAInstallBanner';
 import {
@@ -19,16 +22,20 @@ import {
   SettingsAndInfoModals,
 } from './components/SettingsAndInfoModals';
 import { ThemeGalleryView } from './components/ThemeGalleryView';
+import { TimeHasRunOutOverlay } from './components/TimeHasRunOutOverlay';
 import { TimeToolsView } from './components/TimeToolsView';
 import { WorldClockView } from './components/WorldClockView';
+import { getCinematicThemeById } from './data/cinematicThemes';
 import { findDueAlarms } from './engine/alarmEngine';
 import { synchronizeNetworkTime } from './engine/timeSync';
 import { useSyncedTime } from './hooks/useSyncedTime';
 import {
   getDefaultDoomsdayConfig,
   loadAlarms,
+  loadCinematicThemeId,
   loadCustomRingtonesMeta,
   loadDoomsdayConfig,
+  loadFavCinematicThemes,
   loadFavouriteThemes,
   loadRecentThemes,
   loadReferenceCityId,
@@ -37,8 +44,10 @@ import {
   loadStudioPresets,
   loadWorldCities,
   saveAlarms,
+  saveCinematicThemeId,
   saveCustomRingtonesMeta,
   saveDoomsdayConfig,
+  saveFavCinematicThemes,
   saveFavouriteThemes,
   saveRecentThemes,
   saveReferenceCityId,
@@ -62,14 +71,22 @@ import type {
 
 const VALID_ROUTES: AppRoute[] = ['home', 'world', 'alarms', 'studio', 'tools', 'gallery', 'doomsday'];
 
+const INTRO_SEEN_KEY = 'meridian_doomsday_intro_seen_v1';
+
 function getRouteFromHash(): AppRoute {
-  if (typeof window === 'undefined') return 'home';
+  if (typeof window === 'undefined') return 'doomsday';
   const raw = window.location.hash.replace(/^#\/?/, '').trim() as AppRoute;
-  return VALID_ROUTES.includes(raw) ? raw : 'home';
+  return VALID_ROUTES.includes(raw) ? raw : 'doomsday';
 }
 
 export default function App() {
   const [route, setRoute] = useState<AppRoute>(() => getRouteFromHash());
+  const [showIntro, setShowIntro] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    const initialRoute = getRouteFromHash();
+    if (initialRoute !== 'doomsday') return false;
+    return window.sessionStorage.getItem(INTRO_SEEN_KEY) !== '1';
+  });
   const [footerModal, setFooterModal] = useState<FooterModalType>(null);
 
   const [settings, setSettings] = useState<GeneralSettings>(() => loadSettings());
@@ -94,6 +111,33 @@ export default function App() {
   const [recentThemes, setRecentThemes] = useState<string[]>(() => loadRecentThemes());
   const [doomsdayConfig, setDoomsdayConfig] = useState<DoomsdayConfig>(() => loadDoomsdayConfig());
 
+  // 10-Universe Multi-Theme Wallpaper System state (persisted)
+  const [cinematicThemeId, setCinematicThemeId] = useState<string>(() => loadCinematicThemeId());
+  const [favCinematicThemes, setFavCinematicThemes] = useState<string[]>(() =>
+    loadFavCinematicThemes()
+  );
+
+  const activeCinematicTheme = useMemo(
+    () => getCinematicThemeById(cinematicThemeId),
+    [cinematicThemeId]
+  );
+
+  // Persistent Continuous Clock-Audio State (independent of countdown, route, or theme switches)
+  const [tickEnabled, setTickEnabled] = useState(false);
+  const [tickVolume, setTickVolume] = useState(0.65);
+  const [ambienceEnabled, setAmbienceEnabled] = useState(false);
+  const [ambienceVolume, setAmbienceVolume] = useState(0.35);
+  const [masterMuted, setMasterMuted] = useState(false);
+  const [tickPulse, setTickPulse] = useState(false);
+
+  // Live Session Countdown Trigger State (never auto-fires on refresh)
+  const [countdownDurationSec, setCountdownDurationSec] = useState(85);
+  const [countdownPausedRemainingSec, setCountdownPausedRemainingSec] = useState(85);
+  const [countdownTargetMs, setCountdownTargetMs] = useState<number | null>(null);
+  const [countdownRunning, setCountdownRunning] = useState(false);
+  const [timeUpOpen, setTimeUpOpen] = useState(false);
+  const hasTriggeredZeroRef = useRef(false);
+
   // Ringing alarm state
   const [ringingAlarm, setRingingAlarm] = useState<AlarmItem | null>(null);
   const [autoplayError, setAutoplayError] = useState<string | null>(null);
@@ -113,12 +157,80 @@ export default function App() {
     }
   }, [settings.darkMode, settings.reducedMotion]);
 
-  // Smooth analog high-precision mode when viewing Studio analog/mechanical/circular clocks
+  // Smooth analog high-precision mode when viewing Studio analog/mechanical clocks
   const needsSmoothFrames =
     route === 'studio' &&
     (studioConfig.clockType === 'analog' || studioConfig.clockType === 'mechanical');
 
   const nowMs = useSyncedTime(syncState.offsetMs, needsSmoothFrames);
+
+  // Subscribe UI pulse to persistent drift-corrected 1Hz clock-audio ticks
+  useEffect(() => {
+    let pulseTimer: number | null = null;
+    const unsubscribe = audioEngine.subscribeTick(() => {
+      setTickPulse(true);
+      if (pulseTimer !== null) window.clearTimeout(pulseTimer);
+      pulseTimer = window.setTimeout(() => setTickPulse(false), 180);
+    });
+    return () => {
+      unsubscribe();
+      if (pulseTimer !== null) window.clearTimeout(pulseTimer);
+    };
+  }, []);
+
+  // Visual tick pulse when continuous audio tick is off so analog hand glow still marks seconds cleanly
+  const currentIntegerSec = Math.floor(nowMs / 1000);
+  const lastVisualSecRef = useRef(currentIntegerSec);
+  useEffect(() => {
+    if (currentIntegerSec === lastVisualSecRef.current) return;
+    lastVisualSecRef.current = currentIntegerSec;
+    if (!tickEnabled) {
+      setTickPulse(true);
+      const t = window.setTimeout(() => setTickPulse(false), 160);
+      return () => window.clearTimeout(t);
+    }
+    return undefined;
+  }, [currentIntegerSec, tickEnabled]);
+
+  // Keep continuous audio engine synced without ever restarting on route/theme changes
+  useEffect(() => {
+    audioEngine.setTickVolume(tickVolume);
+  }, [tickVolume]);
+
+  useEffect(() => {
+    audioEngine.setMasterMuted(masterMuted);
+  }, [masterMuted]);
+
+  useEffect(() => {
+    if (ambienceEnabled) {
+      audioEngine.startAmbient('crimson-sub', ambienceVolume);
+    } else {
+      audioEngine.stopAmbient();
+    }
+  }, [ambienceEnabled, ambienceVolume]);
+
+  // Live Mission Countdown evaluator — triggers once when transitioning from > 0 to 0 while running
+  const countdownRemainingSec = useMemo(() => {
+    if (countdownRunning && countdownTargetMs !== null) {
+      return Math.max(0, Math.ceil((countdownTargetMs - nowMs) / 1000));
+    }
+    return countdownPausedRemainingSec;
+  }, [countdownRunning, countdownTargetMs, nowMs, countdownPausedRemainingSec]);
+
+  useEffect(() => {
+    if (!countdownRunning || countdownTargetMs === null) return;
+    if (countdownRemainingSec <= 0 && !hasTriggeredZeroRef.current) {
+      hasTriggeredZeroRef.current = true;
+      setCountdownRunning(false);
+      setCountdownTargetMs(null);
+      setCountdownPausedRemainingSec(0);
+
+      // Immediately pause regular ticking and fire original orchestral superhero fanfare
+      audioEngine.pauseTickingForAlarm();
+      audioEngine.playSuperheroTimeUpFanfare();
+      setTimeUpOpen(true);
+    }
+  }, [countdownRunning, countdownTargetMs, countdownRemainingSec]);
 
   // Network time synchronization
   const runTimeSync = useCallback(async () => {
@@ -160,7 +272,6 @@ export default function App() {
     if (dueList.length === 0) return;
 
     const first = dueList[0];
-    // Record triggerKey immediately and clear snooze to prevent duplicate firing
     const updatedAlarms = alarms.map((a) => {
       const match = dueList.find((d) => d.alarm.id === a.id);
       if (!match) return a;
@@ -274,6 +385,94 @@ export default function App() {
     navigate('studio');
   };
 
+  // Multi-theme switcher handlers
+  const handleSelectCinematicTheme = (themeId: string) => {
+    setCinematicThemeId(themeId);
+    saveCinematicThemeId(themeId);
+  };
+
+  const handleToggleFavCinematicTheme = (themeId: string) => {
+    setFavCinematicThemes((prev) => {
+      const updated = prev.includes(themeId)
+        ? prev.filter((id) => id !== themeId)
+        : [themeId, ...prev];
+      saveFavCinematicThemes(updated);
+      return updated;
+    });
+  };
+
+  // Persistent audio engine handlers
+  const handleToggleTick = () => {
+    audioEngine.unlockAudio();
+    const next = !tickEnabled;
+    setTickEnabled(next);
+    audioEngine.setContinuousTickEnabled(next);
+  };
+
+  const handleToggleAmbience = () => {
+    audioEngine.unlockAudio();
+    setAmbienceEnabled((v) => !v);
+  };
+
+  const handleToggleMasterMute = () => {
+    audioEngine.unlockAudio();
+    setMasterMuted((m) => !m);
+  };
+
+  // Live countdown handlers
+  const handleStartCountdown = () => {
+    audioEngine.unlockAudio();
+    hasTriggeredZeroRef.current = false;
+    const baseSec =
+      countdownPausedRemainingSec > 0 ? countdownPausedRemainingSec : countdownDurationSec;
+    setCountdownTargetMs(nowMs + baseSec * 1000);
+    setCountdownRunning(true);
+  };
+
+  const handlePauseCountdown = () => {
+    setCountdownPausedRemainingSec(countdownRemainingSec);
+    setCountdownRunning(false);
+    setCountdownTargetMs(null);
+  };
+
+  const handleResetCountdown = () => {
+    hasTriggeredZeroRef.current = false;
+    setCountdownRunning(false);
+    setCountdownTargetMs(null);
+    setCountdownPausedRemainingSec(countdownDurationSec);
+  };
+
+  const handleSelectCountdownPreset = (seconds: number) => {
+    hasTriggeredZeroRef.current = false;
+    setCountdownRunning(false);
+    setCountdownTargetMs(null);
+    setCountdownDurationSec(seconds);
+    setCountdownPausedRemainingSec(seconds);
+  };
+
+  const handleTriggerTimeUpPreview = () => {
+    audioEngine.unlockAudio();
+    audioEngine.pauseTickingForAlarm();
+    audioEngine.playSuperheroTimeUpFanfare();
+    setTimeUpOpen(true);
+  };
+
+  const handleDismissTimeUp = () => {
+    audioEngine.stopTimeUpAlarm();
+    setTimeUpOpen(false);
+    audioEngine.resumeTickingAfterAlarm();
+  };
+
+  const handleRestartFromTimeUp = () => {
+    audioEngine.stopTimeUpAlarm();
+    setTimeUpOpen(false);
+    hasTriggeredZeroRef.current = false;
+    setCountdownPausedRemainingSec(countdownDurationSec);
+    setCountdownTargetMs(Date.now() + countdownDurationSec * 1000);
+    setCountdownRunning(true);
+    audioEngine.resumeTickingAfterAlarm();
+  };
+
   // Ringing modal handlers
   const handleStopRinging = () => {
     audioEngine.stopAlarm();
@@ -321,15 +520,55 @@ export default function App() {
     });
   };
 
+  const handleIntroComplete = useCallback((audioEnabled: boolean) => {
+    if (typeof window !== 'undefined') {
+      window.sessionStorage.setItem(INTRO_SEEN_KEY, '1');
+    }
+    if (audioEnabled) {
+      setTickEnabled(true);
+      audioEngine.setContinuousTickEnabled(true);
+    }
+    setShowIntro(false);
+  }, []);
+
+  const handleReplayIntro = useCallback(() => {
+    setShowIntro(true);
+  }, []);
+
+  const isDoomsdayRoute = route === 'doomsday';
+  const isDoomsdayLightMinimal = isDoomsdayRoute && Boolean(activeCinematicTheme.isLight);
+
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-950 dark:bg-[#070908] dark:text-slate-100 pb-16 md:pb-0">
+    <div
+      className={`min-h-screen flex flex-col pb-16 md:pb-0 ${
+        isDoomsdayLightMinimal
+          ? 'bg-white text-zinc-950'
+          : isDoomsdayRoute
+            ? 'bg-[#050507] text-zinc-100'
+            : 'bg-slate-50 text-slate-950 dark:bg-[#070908] dark:text-slate-100'
+      }`}
+    >
       {/* Top Bar Contract: [Brand title] — [5 concise single-line nav links] — [1 primary CTA] */}
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/85 dark:bg-[#070908]/85 backdrop-blur-md">
+      <header
+        className={`sticky top-0 z-30 border-b backdrop-blur-md transition-colors duration-300 ${
+          isDoomsdayLightMinimal
+            ? 'border-zinc-200 bg-white/95'
+            : isDoomsdayRoute
+              ? 'border-zinc-800/80 bg-[#050507]/90'
+              : 'border-slate-200/80 dark:border-slate-800/80 bg-white/85 dark:bg-[#070908]/85'
+        }`}
+      >
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-8 px-4 sm:px-6">
           <button
             type="button"
             onClick={() => navigate('home')}
-            className="font-display text-lg font-bold tracking-tight text-slate-950 dark:text-white whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-emerald-500 rounded"
+            className={`font-display text-lg font-bold tracking-tight whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-red-500 rounded ${
+              isDoomsdayLightMinimal
+                ? 'text-zinc-950'
+                : isDoomsdayRoute
+                  ? 'text-white'
+                  : 'text-slate-950 dark:text-white'
+            }`}
           >
             Meridian
           </button>
@@ -351,7 +590,11 @@ export default function App() {
                   className={`py-1 transition-colors whitespace-nowrap shrink-0 border-b-2 ${
                     active
                       ? 'border-emerald-600 text-slate-950 dark:text-white'
-                      : 'border-transparent text-slate-600 hover:text-slate-950 dark:text-slate-400 dark:hover:text-white'
+                      : isDoomsdayLightMinimal
+                        ? 'border-transparent text-zinc-600 hover:text-zinc-950'
+                        : isDoomsdayRoute
+                          ? 'border-transparent text-zinc-400 hover:text-white'
+                          : 'border-transparent text-slate-600 hover:text-slate-950 dark:text-slate-400 dark:hover:text-white'
                   }`}
                 >
                   {item.label}
@@ -366,8 +609,8 @@ export default function App() {
               onClick={() => navigate('doomsday')}
               className={`rounded-lg px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                 route === 'doomsday'
-                  ? 'bg-emerald-600 text-white'
-                  : 'bg-slate-900 dark:bg-emerald-600 text-white hover:bg-slate-800 dark:hover:bg-emerald-500'
+                  ? 'bg-red-600 text-white shadow-[0_0_20px_rgba(220,38,38,0.45)]'
+                  : 'bg-slate-900 dark:bg-red-600 text-white hover:bg-slate-800 dark:hover:bg-red-500'
               }`}
             >
               Doomsday
@@ -441,61 +684,108 @@ export default function App() {
         )}
 
         {route === 'doomsday' && (
-          <DoomsdayClockView
+          <DoomsdayFinalSecondView
             nowMs={nowMs}
-            config={doomsdayConfig}
-            onUpdateConfig={handleUpdateDoomsdayConfig}
-            onResetConfig={handleResetDoomsdayConfig}
-            reducedMotion={settings.reducedMotion}
+            settings={settings}
+            doomsdayConfig={doomsdayConfig}
+            onUpdateDoomsdayConfig={handleUpdateDoomsdayConfig}
+            onResetDoomsdayConfig={handleResetDoomsdayConfig}
+            onReplayIntro={handleReplayIntro}
+            activeTheme={activeCinematicTheme}
+            favoriteThemeIds={favCinematicThemes}
+            onSelectTheme={handleSelectCinematicTheme}
+            onToggleFavoriteTheme={handleToggleFavCinematicTheme}
+            tickEnabled={tickEnabled}
+            tickVolume={tickVolume}
+            ambienceEnabled={ambienceEnabled}
+            ambienceVolume={ambienceVolume}
+            masterMuted={masterMuted}
+            tickPulse={tickPulse}
+            onToggleTick={handleToggleTick}
+            onTickVolumeChange={setTickVolume}
+            onToggleAmbience={handleToggleAmbience}
+            onAmbienceVolumeChange={setAmbienceVolume}
+            onToggleMasterMute={handleToggleMasterMute}
+            countdownRemainingSec={countdownRemainingSec}
+            countdownDurationSec={countdownDurationSec}
+            countdownRunning={countdownRunning}
+            onStartCountdown={handleStartCountdown}
+            onPauseCountdown={handlePauseCountdown}
+            onResetCountdown={handleResetCountdown}
+            onSelectCountdownPreset={handleSelectCountdownPreset}
+            onTriggerTimeUpPreview={handleTriggerTimeUpPreview}
           />
         )}
 
         {route === 'tools' && <TimeToolsView nowMs={nowMs} settings={settings} />}
       </main>
 
+      {/* Persistent Audio Control Floating Strip when browsing other views */}
+      {route !== 'doomsday' && (tickEnabled || ambienceEnabled) && (
+        <div className="fixed bottom-16 right-4 md:bottom-5 md:right-5 z-30 flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950/92 px-3 py-2 text-xs text-zinc-100 shadow-lg backdrop-blur-md">
+          <span className="font-mono text-[11px] text-zinc-300 whitespace-nowrap">
+            {tickEnabled ? 'Clock Ticking' : 'Ambience'}
+          </span>
+          <button
+            type="button"
+            onClick={handleToggleMasterMute}
+            className="inline-flex items-center gap-1 rounded-md bg-red-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-red-500 whitespace-nowrap shrink-0"
+          >
+            {masterMuted ? <VolumeX className="h-3 w-3" /> : <Volume2 className="h-3 w-3" />}
+            <span>{masterMuted ? 'Unmute' : 'Mute'}</span>
+          </button>
+        </div>
+      )}
+
       {/* Clean Quiet Footer */}
-      <footer className="border-t border-slate-200 dark:border-slate-800/80 bg-white/60 dark:bg-[#070908] py-6 px-4">
-        <div className="mx-auto flex max-w-7xl flex-col gap-4 sm:flex-row sm:items-center sm:justify-between text-xs text-slate-500 dark:text-slate-400">
+      <footer
+        className={`border-t py-6 px-4 ${
+          isDoomsdayLightMinimal
+            ? 'border-zinc-200 bg-white text-zinc-600'
+            : 'border-slate-200 dark:border-slate-800/80 bg-white/60 dark:bg-[#070908] text-slate-500 dark:text-slate-400'
+        }`}
+      >
+        <div className="mx-auto flex max-w-7xl flex-col gap-4 sm:flex-row sm:items-center sm:justify-between text-xs">
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
             <button
               type="button"
               onClick={() => navigate('gallery')}
-              className="hover:text-slate-900 dark:hover:text-white transition-colors"
+              className="hover:text-red-500 transition-colors"
             >
               Theme Gallery
             </button>
             <button
               type="button"
               onClick={() => setFooterModal('accuracy')}
-              className="hover:text-slate-900 dark:hover:text-white transition-colors"
+              className="hover:text-red-500 transition-colors"
             >
               Time Accuracy
             </button>
             <button
               type="button"
               onClick={() => setFooterModal('settings')}
-              className="hover:text-slate-900 dark:hover:text-white transition-colors"
+              className="hover:text-red-500 transition-colors"
             >
               Settings
             </button>
             <button
               type="button"
               onClick={() => setFooterModal('about')}
-              className="hover:text-slate-900 dark:hover:text-white transition-colors"
+              className="hover:text-red-500 transition-colors"
             >
               About
             </button>
             <button
               type="button"
               onClick={() => setFooterModal('privacy')}
-              className="hover:text-slate-900 dark:hover:text-white transition-colors"
+              className="hover:text-red-500 transition-colors"
             >
               Privacy
             </button>
             <button
               type="button"
               onClick={() => setFooterModal('help')}
-              className="hover:text-slate-900 dark:hover:text-white transition-colors"
+              className="hover:text-red-500 transition-colors"
             >
               Help
             </button>
@@ -508,7 +798,7 @@ export default function App() {
         </div>
       </footer>
 
-      {/* Mobile Bottom Navigation Bar (<= 15% mobile viewport height) */}
+      {/* Mobile Bottom Navigation Bar */}
       <nav
         aria-label="Mobile navigation"
         className="fixed bottom-0 left-0 right-0 z-30 md:hidden grid grid-cols-6 h-14 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#070908]/95 backdrop-blur-md"
@@ -530,7 +820,9 @@ export default function App() {
               onClick={() => navigate(item.id as AppRoute)}
               className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors ${
                 active
-                  ? 'text-emerald-600 dark:text-emerald-400'
+                  ? item.id === 'doomsday'
+                    ? 'text-red-500'
+                    : 'text-emerald-600 dark:text-emerald-400'
                   : 'text-slate-500 dark:text-slate-400'
               }`}
             >
@@ -564,6 +856,18 @@ export default function App() {
         onSnooze={handleSnoozeRinging}
         onVolumeChange={handleRingingVolumeChange}
       />
+
+      <TimeHasRunOutOverlay
+        isOpen={timeUpOpen}
+        masterMuted={masterMuted}
+        reducedMotion={settings.reducedMotion}
+        onToggleMute={handleToggleMasterMute}
+        onReplayFanfare={() => audioEngine.playSuperheroTimeUpFanfare()}
+        onRestartCountdown={handleRestartFromTimeUp}
+        onDismiss={handleDismissTimeUp}
+      />
+
+      <CinematicIntro isOpen={showIntro} onComplete={handleIntroComplete} />
     </div>
   );
 }

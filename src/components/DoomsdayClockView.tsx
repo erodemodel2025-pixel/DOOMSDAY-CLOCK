@@ -91,13 +91,10 @@ export const DoomsdayClockView: React.FC<DoomsdayClockViewProps> = ({
 
   const allZones = useMemo(() => getAllSearchableLocations(), []);
 
-  // Sync ambient audio strictly on user toggle
+  // Sync ambient audio strictly when toggled inside custom countdown studio
   useEffect(() => {
-    if (config.ambientSoundEnabled) {
-      audioEngine.startAmbient('emerald-drone', config.ambientVolume);
-    } else {
-      audioEngine.stopAmbient();
-    }
+    if (!config.ambientSoundEnabled) return;
+    audioEngine.startAmbient('emerald-drone', config.ambientVolume);
     return () => {
       audioEngine.stopAmbient();
     };

@@ -38,6 +38,7 @@ export interface AmbientSoundscape {
 
 export const AMBIENT_SOUNDSCAPES: AmbientSoundscape[] = [
   { id: 'none', name: 'Off', description: 'Silence' },
+  { id: 'crimson-sub', name: 'Crimson Horizon', description: 'Low documentary tension drone' },
   { id: 'emerald-drone', name: 'Emerald Sanctum', description: 'Low gothic harmonic drone' },
   { id: 'observatory-hum', name: 'Observatory Hum', description: 'Deep warm chronometer resonance' },
   { id: 'rain-static', name: 'Soft Night Rain', description: 'Filtered gentle white-noise rain' },
@@ -46,6 +47,8 @@ export const AMBIENT_SOUNDSCAPES: AmbientSoundscape[] = [
 
 class AudioEngine {
   private ctx: AudioContext | null = null;
+  private noiseBuffer: AudioBuffer | null = null;
+
   private activeLoopTimer: number | null = null;
   private activeCustomAudio: HTMLAudioElement | null = null;
   private activeCustomUrl: string | null = null;
@@ -57,15 +60,402 @@ class AudioEngine {
   private ambientNodes: AudioNode[] = [];
   private activeAmbientId = 'none';
 
+  private tickGain: GainNode | null = null;
+  private tickVolume = 0.65;
+  private masterMuted = false;
+
+  // Persistent continuous clock ticker state (independent of countdown or routes)
+  private continuousTickEnabled = false;
+  private tickPausedForAlarm = false;
+  private tickSchedulerTimer: number | null = null;
+  private lastTickEpochSec: number | null = null;
+  private tickListeners = new Set<(epochSec: number) => void>();
+
+  // Superhero orchestral time-up fanfare state
+  private fanfareMasterGain: GainNode | null = null;
+  private fanfareTimer: number | null = null;
+  private fanfarePlaying = false;
+
+  constructor() {
+    if (typeof window !== 'undefined') {
+      const cleanup = () => this.dispose();
+      window.addEventListener('beforeunload', cleanup);
+      window.addEventListener('pagehide', cleanup);
+    }
+  }
+
   private ensureContext(): AudioContext {
     if (!this.ctx) {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       this.ctx = new AudioCtx();
     }
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume();
     }
     return this.ctx;
+  }
+
+  public dispose(): void {
+    this.stopContinuousTickTimer();
+    this.stopTimeUpAlarm();
+    this.stopAlarm();
+    this.stopAmbient();
+    if (this.ctx) {
+      try {
+        void this.ctx.close();
+      } catch {
+        // Ignore close errors during page teardown
+      }
+      this.ctx = null;
+    }
+  }
+
+  public unlockAudio(): boolean {
+    try {
+      const ctx = this.ensureContext();
+      if (ctx.state === 'suspended') {
+        void ctx.resume();
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private getNoiseBuffer(ctx: AudioContext): AudioBuffer {
+    if (this.noiseBuffer && this.noiseBuffer.sampleRate === ctx.sampleRate) {
+      return this.noiseBuffer;
+    }
+    const len = Math.floor(ctx.sampleRate * 0.12);
+    const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.012));
+    }
+    this.noiseBuffer = buffer;
+    return buffer;
+  }
+
+  public setMasterMuted(muted: boolean): void {
+    this.masterMuted = muted;
+    if (this.tickGain && this.ctx) {
+      this.tickGain.gain.setTargetAtTime(
+        muted ? 0 : this.tickVolume,
+        this.ctx.currentTime,
+        0.02
+      );
+    }
+    if (this.ambientGain && this.ctx) {
+      this.ambientGain.gain.setTargetAtTime(
+        muted ? 0 : this.lastAmbientVolume * 0.35,
+        this.ctx.currentTime,
+        0.04
+      );
+    }
+    if (this.fanfareMasterGain && this.ctx) {
+      this.fanfareMasterGain.gain.setTargetAtTime(muted ? 0 : 0.85, this.ctx.currentTime, 0.02);
+    }
+  }
+
+  public isMasterMuted(): boolean {
+    return this.masterMuted;
+  }
+
+  public setTickVolume(volume: number): void {
+    this.tickVolume = Math.max(0, Math.min(1, volume));
+    if (this.tickGain && this.ctx) {
+      this.tickGain.gain.setTargetAtTime(
+        this.masterMuted ? 0 : this.tickVolume,
+        this.ctx.currentTime,
+        0.02
+      );
+    }
+  }
+
+  public getTickVolume(): number {
+    return this.tickVolume;
+  }
+
+  public isContinuousTickEnabled(): boolean {
+    return this.continuousTickEnabled;
+  }
+
+  /**
+   * Starts or stops the persistent wall-clock-synchronized 1Hz tick engine.
+   * Safe to call repeatedly across rerenders/theme switches — will never create duplicate timers.
+   */
+  public setContinuousTickEnabled(enabled: boolean): void {
+    this.continuousTickEnabled = enabled;
+    if (enabled) {
+      this.unlockAudio();
+      if (!this.tickPausedForAlarm && this.tickSchedulerTimer === null) {
+        this.scheduleNextBoundaryTick(true);
+      }
+    } else {
+      this.stopContinuousTickTimer();
+    }
+  }
+
+  public pauseTickingForAlarm(): void {
+    this.tickPausedForAlarm = true;
+    this.stopContinuousTickTimer();
+  }
+
+  public resumeTickingAfterAlarm(): void {
+    this.tickPausedForAlarm = false;
+    if (this.continuousTickEnabled && this.tickSchedulerTimer === null) {
+      this.scheduleNextBoundaryTick(false);
+    }
+  }
+
+  public subscribeTick(listener: (epochSec: number) => void): () => void {
+    this.tickListeners.add(listener);
+    return () => {
+      this.tickListeners.delete(listener);
+    };
+  }
+
+  private stopContinuousTickTimer(): void {
+    if (this.tickSchedulerTimer !== null) {
+      window.clearTimeout(this.tickSchedulerTimer);
+      this.tickSchedulerTimer = null;
+    }
+  }
+
+  private scheduleNextBoundaryTick(immediateCurrentSecond: boolean): void {
+    if (!this.continuousTickEnabled || this.tickPausedForAlarm) return;
+
+    const nowMs = Date.now();
+    const currentSec = Math.floor(nowMs / 1000);
+
+    if (immediateCurrentSecond && this.lastTickEpochSec !== currentSec) {
+      this.lastTickEpochSec = currentSec;
+      this.playMechanicalTick(currentSec % 2 === 1, this.tickVolume);
+      this.tickListeners.forEach((cb) => cb(currentSec));
+    }
+
+    const delayMs = Math.max(15, 1000 - (nowMs % 1000) + 4);
+    this.tickSchedulerTimer = window.setTimeout(() => {
+      this.tickSchedulerTimer = null;
+      if (!this.continuousTickEnabled || this.tickPausedForAlarm) return;
+
+      const sec = Math.floor(Date.now() / 1000);
+      if (this.lastTickEpochSec !== sec) {
+        this.lastTickEpochSec = sec;
+        this.playMechanicalTick(sec % 2 === 1, this.tickVolume);
+        this.tickListeners.forEach((cb) => cb(sec));
+      }
+      this.scheduleNextBoundaryTick(false);
+    }, delayMs);
+  }
+
+  /**
+   * Synthesizes a crisp, deep, slightly suspenseful mechanical escapement tick/tock
+   * using a filtered escapement impulse, metallic tooth click, and deep chassis thump.
+   */
+  public playMechanicalTick(isTock = false, volumeOverride?: number): void {
+    if (this.masterMuted) return;
+    try {
+      const ctx = this.ensureContext();
+      if (!this.tickGain) {
+        this.tickGain = ctx.createGain();
+        this.tickGain.gain.value = this.masterMuted ? 0 : this.tickVolume;
+        this.tickGain.connect(ctx.destination);
+      }
+
+      const vol =
+        volumeOverride !== undefined
+          ? Math.max(0, Math.min(1, volumeOverride))
+          : this.tickVolume;
+      if (vol <= 0.005) return;
+
+      const now = ctx.currentTime;
+
+      // 1. Crisp escapement transient (bandpass noise burst)
+      const noiseSrc = ctx.createBufferSource();
+      noiseSrc.buffer = this.getNoiseBuffer(ctx);
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(isTock ? 2350 : 3200, now);
+      bp.Q.setValueAtTime(4.8, now);
+
+      const nGain = ctx.createGain();
+      nGain.gain.setValueAtTime(vol * 0.48, now);
+      nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.032);
+
+      noiseSrc.connect(bp);
+      bp.connect(nGain);
+      nGain.connect(this.tickGain);
+      noiseSrc.start(now);
+      noiseSrc.stop(now + 0.045);
+
+      // 2. Brass/steel tooth strike resonance
+      const osc = ctx.createOscillator();
+      const oGain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(isTock ? 940 : 1260, now);
+      osc.frequency.exponentialRampToValueAtTime(isTock ? 280 : 360, now + 0.024);
+
+      oGain.gain.setValueAtTime(vol * 0.24, now);
+      oGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.028);
+
+      osc.connect(oGain);
+      oGain.connect(this.tickGain);
+      osc.start(now);
+      osc.stop(now + 0.032);
+
+      // 3. Subtle deep suspenseful chronometer body thump
+      const sub = ctx.createOscillator();
+      const sGain = ctx.createGain();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(isTock ? 145 : 175, now);
+      sub.frequency.exponentialRampToValueAtTime(58, now + 0.038);
+
+      sGain.gain.setValueAtTime(vol * 0.2, now);
+      sGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.045);
+
+      sub.connect(sGain);
+      sGain.connect(this.tickGain);
+      sub.start(now);
+      sub.stop(now + 0.05);
+    } catch {
+      // Ignore if AudioContext cannot start prior to user gesture
+    }
+  }
+
+  /**
+   * Original Marvel-inspired orchestral superhero cinematic time-up fanfare:
+   * Combines sub-bass impact drop, taiko percussion, sweeping synthesized brass ensemble chords,
+   * heroic fifth horn fanfare motif, and golden harmonic shimmer — zero copyrighted samples.
+   */
+  public playSuperheroTimeUpFanfare(): { ok: boolean; error?: string } {
+    this.stopTimeUpAlarm();
+    try {
+      const ctx = this.ensureContext();
+      const master = ctx.createGain();
+      master.gain.setValueAtTime(this.masterMuted ? 0 : 0.85, ctx.currentTime);
+      master.connect(ctx.destination);
+      this.fanfareMasterGain = master;
+      this.fanfarePlaying = true;
+
+      const now = ctx.currentTime;
+
+      // Helper for cinematic filtered brass note
+      const brass = (freq: number, startSec: number, durSec: number, amp = 0.22) => {
+        const s = now + startSec;
+        const e = s + durSec;
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(420, s);
+        filter.frequency.exponentialRampToValueAtTime(2400, s + Math.min(0.45, durSec * 0.35));
+        filter.frequency.exponentialRampToValueAtTime(900, e);
+
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, s);
+        g.gain.linearRampToValueAtTime(amp, s + Math.min(0.18, durSec * 0.25));
+        g.gain.setValueAtTime(amp * 0.82, Math.max(s + 0.2, e - 0.25));
+        g.gain.exponentialRampToValueAtTime(0.0001, e);
+
+        [-6, 0, 6].forEach((detuneCents) => {
+          const osc = ctx.createOscillator();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(freq, s);
+          osc.detune.setValueAtTime(detuneCents, s);
+          osc.connect(filter);
+          osc.start(s);
+          osc.stop(e + 0.05);
+        });
+
+        filter.connect(g);
+        g.connect(master);
+      };
+
+      // Helper for taiko / cinematic orchestral impact drum
+      const impact = (startSec: number, pitchHz = 115, amp = 0.6) => {
+        const s = now + startSec;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(pitchHz, s);
+        osc.frequency.exponentialRampToValueAtTime(30, s + 0.55);
+        g.gain.setValueAtTime(amp, s);
+        g.gain.exponentialRampToValueAtTime(0.0001, s + 0.72);
+        osc.connect(g);
+        g.connect(master);
+        osc.start(s);
+        osc.stop(s + 0.76);
+      };
+
+      // 1. Opening impact & electronic riser sting (t = 0)
+      impact(0, 125, 0.75);
+      brass(73.42, 0.04, 2.1, 0.24); // D2 sub brass
+      brass(146.83, 0.08, 2.0, 0.18); // D3
+      brass(220.0, 0.14, 1.9, 0.15); // A3 fifth
+
+      // 2. Rhythmic orchestral taiko hits
+      [0.9, 1.5, 2.1, 2.7, 3.0, 3.3, 3.85].forEach((t, idx) => {
+        impact(t, idx % 2 === 0 ? 110 : 88, 0.52);
+      });
+
+      // 3. Harmonic progression: D minor -> Bb major -> C major -> Triumphant D5 power resolve
+      // Chord 2: Bb (1.8s)
+      brass(116.54, 1.8, 1.25, 0.22); // Bb2
+      brass(233.08, 1.82, 1.2, 0.16); // Bb3
+      // Chord 3: C (3.0s)
+      brass(130.81, 3.0, 0.95, 0.24); // C3
+      brass(261.63, 3.02, 0.9, 0.17); // C4
+      // Final heroic climax D power chord (3.95s - 6.8s)
+      brass(73.42, 3.95, 2.8, 0.28); // D2
+      brass(146.83, 3.95, 2.7, 0.22); // D3
+      brass(220.0, 3.98, 2.6, 0.2); // A3
+      brass(293.66, 4.0, 2.6, 0.18); // D4
+
+      // 4. Heroic rising French horn melody motif
+      brass(293.66, 0.55, 0.55, 0.18); // D4
+      brass(349.23, 1.15, 0.65, 0.18); // F4
+      brass(392.0, 1.85, 0.6, 0.2); // G4
+      brass(440.0, 2.45, 0.55, 0.22); // A4
+      brass(523.25, 3.05, 0.8, 0.22); // C5
+      brass(587.33, 3.95, 2.5, 0.24); // D5 triumph hold
+
+      // 5. Shimmering upper golden harmonic chime
+      [587.33, 880.0, 1174.66].forEach((f, idx) => {
+        this.tone(ctx, master, f, 3.95 + idx * 0.08, 2.4, 'sine', 0.14);
+      });
+
+      this.fanfareTimer = window.setTimeout(() => {
+        this.stopTimeUpAlarm();
+      }, 7200);
+
+      return { ok: true };
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : 'Unable to start alarm fanfare',
+      };
+    }
+  }
+
+  public isTimeUpAlarmPlaying(): boolean {
+    return this.fanfarePlaying;
+  }
+
+  public stopTimeUpAlarm(): void {
+    this.fanfarePlaying = false;
+    if (this.fanfareTimer !== null) {
+      window.clearTimeout(this.fanfareTimer);
+      this.fanfareTimer = null;
+    }
+    if (this.fanfareMasterGain) {
+      try {
+        this.fanfareMasterGain.disconnect();
+      } catch {
+        // Ignore
+      }
+      this.fanfareMasterGain = null;
+    }
   }
 
   public getCurrentPlayingId(): string | null {
@@ -120,12 +510,10 @@ class AudioEngine {
     this.activeVolume = Math.max(0, Math.min(1, volume));
     this.activeSoundId = soundId;
 
-    // Handle custom uploaded ringtone stored in IndexedDB
     if (soundId.startsWith('custom:')) {
       try {
         const blob = await loadRingtoneBlob(soundId);
         if (!blob) {
-          // Fallback to built-in chime if custom file missing
           return this.playBuiltIn('classic-bell', this.activeVolume, options.loop);
         }
         const url = URL.createObjectURL(blob);
@@ -343,7 +731,10 @@ class AudioEngine {
     }
   }
 
+  private lastAmbientVolume = 0.4;
+
   public startAmbient(ambientId: string, volume: number): void {
+    this.lastAmbientVolume = Math.max(0, Math.min(1, volume));
     if (ambientId === 'none') {
       this.stopAmbient();
       return;
@@ -357,7 +748,10 @@ class AudioEngine {
     try {
       const ctx = this.ensureContext();
       const master = ctx.createGain();
-      master.gain.setValueAtTime(Math.max(0, Math.min(1, volume)) * 0.35, ctx.currentTime);
+      master.gain.setValueAtTime(
+        this.masterMuted ? 0 : this.lastAmbientVolume * 0.35,
+        ctx.currentTime
+      );
       master.connect(ctx.destination);
       this.ambientGain = master;
       this.activeAmbientId = ambientId;
@@ -385,11 +779,13 @@ class AudioEngine {
       }
 
       const freqs =
-        ambientId === 'emerald-drone'
-          ? [65.41, 98.0, 130.81]
-          : ambientId === 'cosmic-pad'
-            ? [110, 164.81, 220]
-            : [73.42, 110.0];
+        ambientId === 'crimson-sub'
+          ? [55.0, 82.41, 110.0]
+          : ambientId === 'emerald-drone'
+            ? [65.41, 98.0, 130.81]
+            : ambientId === 'cosmic-pad'
+              ? [110, 164.81, 220]
+              : [73.42, 110.0];
 
       freqs.forEach((f, idx) => {
         const osc = ctx.createOscillator();
@@ -398,8 +794,8 @@ class AudioEngine {
         osc.type = idx === 0 ? 'triangle' : 'sine';
         osc.frequency.value = f;
         filter.type = 'lowpass';
-        filter.frequency.value = 340;
-        g.gain.value = idx === 0 ? 0.35 : 0.2;
+        filter.frequency.value = ambientId === 'crimson-sub' ? 240 : 340;
+        g.gain.value = idx === 0 ? 0.38 : 0.18;
         osc.connect(filter);
         filter.connect(g);
         g.connect(master);
@@ -412,9 +808,10 @@ class AudioEngine {
   }
 
   public setAmbientVolume(volume: number): void {
+    this.lastAmbientVolume = Math.max(0, Math.min(1, volume));
     if (this.ambientGain && this.ctx) {
       this.ambientGain.gain.setTargetAtTime(
-        Math.max(0, Math.min(1, volume)) * 0.35,
+        this.masterMuted ? 0 : this.lastAmbientVolume * 0.35,
         this.ctx.currentTime,
         0.05
       );
