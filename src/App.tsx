@@ -30,10 +30,13 @@ import { findDueAlarms } from './engine/alarmEngine';
 import { synchronizeNetworkTime } from './engine/timeSync';
 import { useSyncedTime } from './hooks/useSyncedTime';
 import {
+  deleteCustomWallpaperBlob,
   getDefaultDoomsdayConfig,
+  getDefaultWallpaperAppearance,
   loadAlarms,
   loadCinematicThemeId,
   loadCustomRingtonesMeta,
+  loadCustomWallpaperBlob,
   loadDoomsdayConfig,
   loadFavCinematicThemes,
   loadFavouriteThemes,
@@ -42,10 +45,13 @@ import {
   loadSettings,
   loadStudioConfig,
   loadStudioPresets,
+  loadWallpaperAppearance,
+  loadWallpaperIndexMap,
   loadWorldCities,
   saveAlarms,
   saveCinematicThemeId,
   saveCustomRingtonesMeta,
+  saveCustomWallpaperBlob,
   saveDoomsdayConfig,
   saveFavCinematicThemes,
   saveFavouriteThemes,
@@ -54,6 +60,8 @@ import {
   saveSettings,
   saveStudioConfig,
   saveStudioPresets,
+  saveWallpaperAppearance,
+  saveWallpaperIndexMap,
   saveWorldCities,
 } from './storage/storageService';
 import type { ClockThemeDefinition } from './themes/themeRegistry';
@@ -67,6 +75,8 @@ import type {
   StudioConfig,
   StudioPreset,
   SyncState,
+  TickSoundStyle,
+  WallpaperAppearance,
 } from './types/clock';
 
 const VALID_ROUTES: AppRoute[] = ['home', 'world', 'alarms', 'studio', 'tools', 'gallery', 'doomsday'];
@@ -111,20 +121,51 @@ export default function App() {
   const [recentThemes, setRecentThemes] = useState<string[]>(() => loadRecentThemes());
   const [doomsdayConfig, setDoomsdayConfig] = useState<DoomsdayConfig>(() => loadDoomsdayConfig());
 
-  // 10-Universe Multi-Theme Wallpaper System state (persisted)
+  // Multi-Theme Wallpaper System & customization state (persisted)
   const [cinematicThemeId, setCinematicThemeId] = useState<string>(() => loadCinematicThemeId());
   const [favCinematicThemes, setFavCinematicThemes] = useState<string[]>(() =>
     loadFavCinematicThemes()
   );
+  const [wallpaperIndexMap, setWallpaperIndexMap] = useState<Record<string, number>>(() =>
+    loadWallpaperIndexMap()
+  );
+  const [wallpaperAppearance, setWallpaperAppearance] = useState<WallpaperAppearance>(() =>
+    loadWallpaperAppearance()
+  );
+  const [customWallpaperUrl, setCustomWallpaperUrl] = useState<string | null>(null);
+  const customWallpaperUrlRef = useRef<string | null>(null);
 
   const activeCinematicTheme = useMemo(
     () => getCinematicThemeById(cinematicThemeId),
     [cinematicThemeId]
   );
 
-  // Persistent Continuous Clock-Audio State (independent of countdown, route, or theme switches)
-  const [tickEnabled, setTickEnabled] = useState(false);
-  const [tickVolume, setTickVolume] = useState(0.65);
+  // Load saved custom wallpaper blob from IndexedDB on mount
+  useEffect(() => {
+    let active = true;
+    void loadCustomWallpaperBlob()
+      .then((blob) => {
+        if (!active || !blob) return;
+        const url = URL.createObjectURL(blob);
+        customWallpaperUrlRef.current = url;
+        setCustomWallpaperUrl(url);
+      })
+      .catch(() => {
+        // Ignore IndexedDB unavailability
+      });
+    return () => {
+      active = false;
+      if (customWallpaperUrlRef.current) {
+        URL.revokeObjectURL(customWallpaperUrlRef.current);
+        customWallpaperUrlRef.current = null;
+      }
+    };
+  }, []);
+
+  // Persistent Continuous Clock-Audio State (volume & style persisted in settings)
+  const [tickEnabled, setTickEnabled] = useState<boolean>(() => loadSettings().doomsdayTickEnabled);
+  const tickVolume = settings.doomsdayTickVolume;
+  const doomsdayTickStyle = settings.doomsdayTickStyle;
   const [ambienceEnabled, setAmbienceEnabled] = useState(false);
   const [ambienceVolume, setAmbienceVolume] = useState(0.35);
   const [masterMuted, setMasterMuted] = useState(false);
@@ -178,19 +219,37 @@ export default function App() {
     };
   }, []);
 
-  // Visual tick pulse when continuous audio tick is off so analog hand glow still marks seconds cleanly
+  // Visual tick pulse & Main Precision Clock tick on displayed second boundary
   const currentIntegerSec = Math.floor(nowMs / 1000);
   const lastVisualSecRef = useRef(currentIntegerSec);
   useEffect(() => {
     if (currentIntegerSec === lastVisualSecRef.current) return;
     lastVisualSecRef.current = currentIntegerSec;
+
+    // Separate Main Clock tick (strictly deduplicated & never double-ticks with Doomsday continuous tick)
+    if (route === 'home' && settings.mainTickEnabled && !tickEnabled && !masterMuted) {
+      audioEngine.triggerMainClockTick(
+        currentIntegerSec,
+        settings.mainTickStyle,
+        settings.mainTickVolume
+      );
+    }
+
     if (!tickEnabled) {
       setTickPulse(true);
       const t = window.setTimeout(() => setTickPulse(false), 160);
       return () => window.clearTimeout(t);
     }
     return undefined;
-  }, [currentIntegerSec, tickEnabled]);
+  }, [
+    currentIntegerSec,
+    tickEnabled,
+    route,
+    settings.mainTickEnabled,
+    settings.mainTickStyle,
+    settings.mainTickVolume,
+    masterMuted,
+  ]);
 
   // Keep continuous audio engine synced without ever restarting on route/theme changes
   useEffect(() => {
@@ -198,8 +257,31 @@ export default function App() {
   }, [tickVolume]);
 
   useEffect(() => {
+    audioEngine.setTickStyle(doomsdayTickStyle);
+  }, [doomsdayTickStyle]);
+
+  useEffect(() => {
     audioEngine.setMasterMuted(masterMuted);
   }, [masterMuted]);
+
+  // Gracefully enable saved continuous tick once user interacts (respecting browser autoplay policies)
+  useEffect(() => {
+    if (!tickEnabled && !settings.mainTickEnabled) return;
+    const unlockOnce = () => {
+      audioEngine.unlockAudio();
+      if (tickEnabled && !audioEngine.isContinuousTickEnabled()) {
+        audioEngine.setContinuousTickEnabled(true);
+      }
+      window.removeEventListener('pointerdown', unlockOnce);
+      window.removeEventListener('keydown', unlockOnce);
+    };
+    window.addEventListener('pointerdown', unlockOnce, { passive: true });
+    window.addEventListener('keydown', unlockOnce, { passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlockOnce);
+      window.removeEventListener('keydown', unlockOnce);
+    };
+  }, [tickEnabled, settings.mainTickEnabled]);
 
   useEffect(() => {
     if (ambienceEnabled) {
@@ -401,12 +483,71 @@ export default function App() {
     });
   };
 
-  // Persistent audio engine handlers
+  const handleSelectWallpaperIndex = (index: number) => {
+    setWallpaperIndexMap((prev) => {
+      const next = { ...prev, [activeCinematicTheme.id]: index };
+      saveWallpaperIndexMap(next);
+      return next;
+    });
+  };
+
+  const handleUpdateWallpaperAppearance = (patch: Partial<WallpaperAppearance>) => {
+    setWallpaperAppearance((prev) => {
+      const next = { ...prev, ...patch };
+      saveWallpaperAppearance(next);
+      return next;
+    });
+  };
+
+  const handleResetWallpaperAppearance = () => {
+    const def = getDefaultWallpaperAppearance();
+    setWallpaperAppearance(def);
+    saveWallpaperAppearance(def);
+  };
+
+  const handleUploadCustomWallpaper = async (file: File) => {
+    await saveCustomWallpaperBlob(file);
+    if (customWallpaperUrlRef.current) {
+      URL.revokeObjectURL(customWallpaperUrlRef.current);
+    }
+    const url = URL.createObjectURL(file);
+    customWallpaperUrlRef.current = url;
+    setCustomWallpaperUrl(url);
+    handleUpdateWallpaperAppearance({
+      useCustomWallpaper: true,
+      customWallpaperName: file.name,
+    });
+  };
+
+  const handleRemoveCustomWallpaper = async () => {
+    await deleteCustomWallpaperBlob();
+    if (customWallpaperUrlRef.current) {
+      URL.revokeObjectURL(customWallpaperUrlRef.current);
+      customWallpaperUrlRef.current = null;
+    }
+    setCustomWallpaperUrl(null);
+    handleUpdateWallpaperAppearance({
+      useCustomWallpaper: false,
+      customWallpaperName: undefined,
+    });
+  };
+
+  // Persistent audio engine handlers (synced to persisted settings)
   const handleToggleTick = () => {
     audioEngine.unlockAudio();
     const next = !tickEnabled;
     setTickEnabled(next);
+    updateSettings({ doomsdayTickEnabled: next });
     audioEngine.setContinuousTickEnabled(next);
+  };
+
+  const handleTickVolumeChange = (volume: number) => {
+    updateSettings({ doomsdayTickVolume: volume });
+  };
+
+  const handleDoomsdayTickStyleChange = (style: TickSoundStyle) => {
+    updateSettings({ doomsdayTickStyle: style });
+    audioEngine.setTickStyle(style);
   };
 
   const handleToggleAmbience = () => {
@@ -526,6 +667,7 @@ export default function App() {
     }
     if (audioEnabled) {
       setTickEnabled(true);
+      updateSettings({ doomsdayTickEnabled: true });
       audioEngine.setContinuousTickEnabled(true);
     }
     setShowIntro(false);
@@ -695,14 +837,24 @@ export default function App() {
             favoriteThemeIds={favCinematicThemes}
             onSelectTheme={handleSelectCinematicTheme}
             onToggleFavoriteTheme={handleToggleFavCinematicTheme}
+            activeWallpaperIndex={wallpaperIndexMap[activeCinematicTheme.id] ?? 0}
+            onSelectWallpaperIndex={handleSelectWallpaperIndex}
+            wallpaperAppearance={wallpaperAppearance}
+            onUpdateWallpaperAppearance={handleUpdateWallpaperAppearance}
+            onResetWallpaperAppearance={handleResetWallpaperAppearance}
+            customWallpaperUrl={customWallpaperUrl}
+            onUploadCustomWallpaper={handleUploadCustomWallpaper}
+            onRemoveCustomWallpaper={handleRemoveCustomWallpaper}
             tickEnabled={tickEnabled}
             tickVolume={tickVolume}
+            doomsdayTickStyle={doomsdayTickStyle}
             ambienceEnabled={ambienceEnabled}
             ambienceVolume={ambienceVolume}
             masterMuted={masterMuted}
             tickPulse={tickPulse}
             onToggleTick={handleToggleTick}
-            onTickVolumeChange={setTickVolume}
+            onTickVolumeChange={handleTickVolumeChange}
+            onDoomsdayTickStyleChange={handleDoomsdayTickStyleChange}
             onToggleAmbience={handleToggleAmbience}
             onAmbienceVolumeChange={setAmbienceVolume}
             onToggleMasterMute={handleToggleMasterMute}

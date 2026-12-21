@@ -2,6 +2,21 @@ export type AppRoute = 'home' | 'world' | 'alarms' | 'studio' | 'tools' | 'galle
 
 export type DateFormatStyle = 'full' | 'medium' | 'iso';
 
+export type TickSoundStyle =
+  | 'classic-analog'
+  | 'deep-mechanical'
+  | 'digital-futuristic'
+  | 'dark-cinematic'
+  | 'subtle-metallic';
+
+export interface WallpaperAppearance {
+  opacity: number; // 0.1 to 1.0
+  blurPx: number; // 0 to 20
+  overlayDarkness: number; // 0.1 to 0.92
+  useCustomWallpaper: boolean;
+  customWallpaperName?: string;
+}
+
 export interface GeneralSettings {
   use24Hour: boolean;
   showSeconds: boolean;
@@ -13,6 +28,14 @@ export interface GeneralSettings {
   defaultSnoozeMinutes: number;
   ambientSoundEnabled: boolean;
   ambientVolume: number;
+  // Main Precision Clock ticking preferences (separate from Doomsday Clock)
+  mainTickEnabled: boolean;
+  mainTickVolume: number;
+  mainTickStyle: TickSoundStyle;
+  // Doomsday Clock ticking preferences
+  doomsdayTickEnabled: boolean;
+  doomsdayTickVolume: number;
+  doomsdayTickStyle: TickSoundStyle;
 }
 
 export interface SyncState {

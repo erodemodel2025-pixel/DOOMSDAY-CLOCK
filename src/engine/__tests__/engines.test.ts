@@ -12,7 +12,11 @@ import {
   isDaylightSavingActive,
   zonedWallTimeToEpochMs,
 } from '../timeEngine';
-import { audioEngine, BUILT_IN_ALARM_SOUNDS } from '../../audio/audioEngine';
+import {
+  audioEngine,
+  BUILT_IN_ALARM_SOUNDS,
+  TICK_SOUND_STYLES,
+} from '../../audio/audioEngine';
 import {
   CINEMATIC_THEME_CATEGORIES,
   CINEMATIC_THEMES,
@@ -257,16 +261,50 @@ describe('10-Universe Multi-Theme Wallpaper & Persistent Audio Engine', () => {
     expect(minimalThemes.length).toBe(2);
     expect(minimalThemes.map((t) => t.id).sort()).toEqual(['minimal-pure-black', 'minimal-white']);
 
-    // Every non-minimal theme has a unique, non-empty background image
+    // Every non-minimal theme has a unique, non-empty background image & multiple wallpapers
+    expect(nonMinimalThemes.length).toBe(24);
     nonMinimalThemes.forEach((t) => {
       expect(Boolean(t.imageUrl)).toBe(true);
+      expect(t.wallpapers.length).toBeGreaterThanOrEqual(2);
     });
     const urls = nonMinimalThemes.map((t) => t.imageUrl);
     expect(new Set(urls).size).toBe(urls.length);
+
+    // Ensure requested flagship editions exist
+    const names = CINEMATIC_THEMES.map((t) => t.name);
+    [
+      'TVK Special Edition',
+      'Marvel Universe',
+      'Iron Man Edition',
+      'Spider-Man Edition',
+      'Avengers Endgame Edition',
+      'Batman Dark Knight Edition',
+      'Anime Apocalypse',
+      'Interstellar',
+      'Cyberpunk 2077',
+      'Nuclear Apocalypse',
+      'Dark Galaxy',
+      'Matrix',
+      'Venom',
+      'Doctor Strange',
+      'Black Panther',
+      'Loki',
+      'Neon Future',
+      'Sci-Fi Technology',
+      'Minimal Dark',
+      'Minimal White',
+    ].forEach((requiredName) => {
+      expect(names).toContain(requiredName);
+    });
   });
 
-  it('exposes continuous clock ticking and superhero alarm controls cleanly', () => {
+  it('exposes continuous clock ticking, 5 ticking styles, and superhero alarm controls cleanly', () => {
+    expect(TICK_SOUND_STYLES.length).toBe(5);
+    expect(new Set(TICK_SOUND_STYLES.map((s) => s.id)).size).toBe(5);
     expect(typeof audioEngine.setContinuousTickEnabled).toBe('function');
+    expect(typeof audioEngine.triggerMainClockTick).toBe('function');
+    expect(typeof audioEngine.playTickWithStyle).toBe('function');
+    expect(typeof audioEngine.setTickStyle).toBe('function');
     expect(typeof audioEngine.pauseTickingForAlarm).toBe('function');
     expect(typeof audioEngine.resumeTickingAfterAlarm).toBe('function');
     expect(typeof audioEngine.playSuperheroTimeUpFanfare).toBe('function');

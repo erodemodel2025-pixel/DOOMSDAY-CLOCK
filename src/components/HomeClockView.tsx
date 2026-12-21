@@ -9,9 +9,12 @@ import {
   Palette,
   RefreshCw,
   Sun,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
+import { audioEngine, TICK_SOUND_STYLES } from '../audio/audioEngine';
 import { formatClockStrings, getAllSearchableLocations } from '../engine/timeEngine';
-import type { AppRoute, GeneralSettings, SyncState } from '../types/clock';
+import type { AppRoute, GeneralSettings, SyncState, TickSoundStyle } from '../types/clock';
 import { FullScreenOverlay } from './FullScreenOverlay';
 
 interface HomeClockViewProps {
@@ -235,8 +238,84 @@ export const HomeClockView: React.FC<HomeClockViewProps> = ({
         </div>
       )}
 
+      {/* Main Clock Ticking Sound Panel (Independent from Doomsday Clock) */}
+      <div className="mt-6 w-full max-w-3xl rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/75 p-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                audioEngine.unlockAudio();
+                const next = !settings.mainTickEnabled;
+                onUpdateSettings({ mainTickEnabled: next });
+                if (next && settings.mainTickVolume > 0) {
+                  audioEngine.playTickWithStyle(settings.mainTickStyle, false, settings.mainTickVolume);
+                }
+              }}
+              className={`inline-flex min-h-[38px] items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                settings.mainTickEnabled
+                  ? 'bg-emerald-600 text-white hover:bg-emerald-500'
+                  : 'border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
+              }`}
+              aria-pressed={settings.mainTickEnabled}
+            >
+              {settings.mainTickEnabled ? (
+                <Volume2 className="h-3.5 w-3.5" />
+              ) : (
+                <VolumeX className="h-3.5 w-3.5" />
+              )}
+              <span>{settings.mainTickEnabled ? 'Ticking On' : 'Ticking Off'}</span>
+            </button>
+            <div>
+              <p className="text-xs font-semibold text-slate-900 dark:text-white">
+                Clock Ticking Sound
+              </p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Separate from the Doomsday Clock sound settings
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <select
+              aria-label="Main clock ticking sound style"
+              value={settings.mainTickStyle}
+              onChange={(e) => {
+                const style = e.target.value as TickSoundStyle;
+                audioEngine.unlockAudio();
+                onUpdateSettings({ mainTickStyle: style });
+                audioEngine.playTickWithStyle(style, false, Math.max(0.25, settings.mainTickVolume));
+              }}
+              className="min-h-[38px] rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 text-xs font-medium text-slate-900 dark:text-slate-100 focus:border-emerald-500 focus:outline-none"
+            >
+              {TICK_SOUND_STYLES.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  {opt.name}
+                </option>
+              ))}
+            </select>
+
+            <div className="flex items-center gap-2 min-w-[140px]">
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={settings.mainTickVolume}
+                onChange={(e) => onUpdateSettings({ mainTickVolume: Number(e.target.value) })}
+                aria-label="Main clock ticking volume"
+                className="w-24 accent-emerald-600"
+              />
+              <span className="font-mono text-xs tabular-nums text-slate-600 dark:text-slate-400 w-9 text-right">
+                {Math.round(settings.mainTickVolume * 100)}%
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
       {/* Mode Shortcuts Row */}
-      <div className="mt-10 grid w-full max-w-3xl grid-cols-1 gap-3 sm:grid-cols-3 border-t border-slate-200 dark:border-slate-800/80 pt-8">
+      <div className="mt-8 grid w-full max-w-3xl grid-cols-1 gap-3 sm:grid-cols-3 border-t border-slate-200 dark:border-slate-800/80 pt-8">
         <button
           type="button"
           onClick={() => onNavigate('world')}

@@ -1,4 +1,39 @@
 import { loadRingtoneBlob } from '../storage/storageService';
+import type { TickSoundStyle } from '../types/clock';
+
+export interface TickSoundOption {
+  id: TickSoundStyle;
+  name: string;
+  description: string;
+}
+
+export const TICK_SOUND_STYLES: TickSoundOption[] = [
+  {
+    id: 'classic-analog',
+    name: 'Classic Analog Tick-Tock',
+    description: 'Warm alternating wooden & brass pendulum escapement',
+  },
+  {
+    id: 'deep-mechanical',
+    name: 'Deep Mechanical',
+    description: 'Heavy chronometer gear click with low housing resonance',
+  },
+  {
+    id: 'digital-futuristic',
+    name: 'Digital Futuristic',
+    description: 'Crisp high-precision quartz telemetry pulse',
+  },
+  {
+    id: 'dark-cinematic',
+    name: 'Dark Cinematic Doomsday',
+    description: 'Deep suspenseful metallic strike with subtle sub-thump',
+  },
+  {
+    id: 'subtle-metallic',
+    name: 'Subtle Metallic',
+    description: 'Quiet precision watchmaker hairspring click',
+  },
+];
 
 export interface BuiltInSound {
   id: string;
@@ -62,6 +97,7 @@ class AudioEngine {
 
   private tickGain: GainNode | null = null;
   private tickVolume = 0.65;
+  private tickStyle: TickSoundStyle = 'dark-cinematic';
   private masterMuted = false;
 
   // Persistent continuous clock ticker state (independent of countdown or routes)
@@ -69,6 +105,7 @@ class AudioEngine {
   private tickPausedForAlarm = false;
   private tickSchedulerTimer: number | null = null;
   private lastTickEpochSec: number | null = null;
+  private lastMainTickEpochSec: number | null = null;
   private tickListeners = new Set<(epochSec: number) => void>();
 
   // Superhero orchestral time-up fanfare state
@@ -81,6 +118,16 @@ class AudioEngine {
       const cleanup = () => this.dispose();
       window.addEventListener('beforeunload', cleanup);
       window.addEventListener('pagehide', cleanup);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          // Resync boundary without bursting missed ticks while tab was hidden
+          this.lastTickEpochSec = Math.floor(Date.now() / 1000);
+          if (this.continuousTickEnabled && !this.tickPausedForAlarm) {
+            this.stopContinuousTickTimer();
+            this.scheduleNextBoundaryTick(false);
+          }
+        }
+      });
     }
   }
 
@@ -142,7 +189,7 @@ class AudioEngine {
     this.masterMuted = muted;
     if (this.tickGain && this.ctx) {
       this.tickGain.gain.setTargetAtTime(
-        muted ? 0 : this.tickVolume,
+        muted ? 0 : 1,
         this.ctx.currentTime,
         0.02
       );
@@ -167,11 +214,19 @@ class AudioEngine {
     this.tickVolume = Math.max(0, Math.min(1, volume));
     if (this.tickGain && this.ctx) {
       this.tickGain.gain.setTargetAtTime(
-        this.masterMuted ? 0 : this.tickVolume,
+        this.masterMuted ? 0 : 1,
         this.ctx.currentTime,
         0.02
       );
     }
+  }
+
+  public setTickStyle(style: TickSoundStyle): void {
+    this.tickStyle = style;
+  }
+
+  public getTickStyle(): TickSoundStyle {
+    return this.tickStyle;
   }
 
   public getTickVolume(): number {
@@ -232,7 +287,7 @@ class AudioEngine {
 
     if (immediateCurrentSecond && this.lastTickEpochSec !== currentSec) {
       this.lastTickEpochSec = currentSec;
-      this.playMechanicalTick(currentSec % 2 === 1, this.tickVolume);
+      this.playTickWithStyle(this.tickStyle, currentSec % 2 === 1, this.tickVolume);
       this.tickListeners.forEach((cb) => cb(currentSec));
     }
 
@@ -240,11 +295,15 @@ class AudioEngine {
     this.tickSchedulerTimer = window.setTimeout(() => {
       this.tickSchedulerTimer = null;
       if (!this.continuousTickEnabled || this.tickPausedForAlarm) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        this.scheduleNextBoundaryTick(false);
+        return;
+      }
 
       const sec = Math.floor(Date.now() / 1000);
       if (this.lastTickEpochSec !== sec) {
         this.lastTickEpochSec = sec;
-        this.playMechanicalTick(sec % 2 === 1, this.tickVolume);
+        this.playTickWithStyle(this.tickStyle, sec % 2 === 1, this.tickVolume);
         this.tickListeners.forEach((cb) => cb(sec));
       }
       this.scheduleNextBoundaryTick(false);
@@ -252,16 +311,41 @@ class AudioEngine {
   }
 
   /**
-   * Synthesizes a crisp, deep, slightly suspenseful mechanical escapement tick/tock
-   * using a filtered escapement impulse, metallic tooth click, and deep chassis thump.
+   * Fires a single deduplicated tick for the Main Precision Clock (independent from Doomsday Clock).
+   */
+  public triggerMainClockTick(epochSec: number, style: TickSoundStyle, volume: number): void {
+    if (this.masterMuted || volume <= 0.005) return;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    if (this.lastMainTickEpochSec === epochSec) return;
+    this.lastMainTickEpochSec = epochSec;
+    this.playTickWithStyle(style, epochSec % 2 === 1, volume);
+  }
+
+  /**
+   * Plays a mechanical tick in the currently selected Doomsday style.
    */
   public playMechanicalTick(isTock = false, volumeOverride?: number): void {
+    this.playTickWithStyle(this.tickStyle, isTock, volumeOverride ?? this.tickVolume);
+  }
+
+  /**
+   * Synthesizes one crisp tick in any of the 5 authentic clock sound styles,
+   * reusing the single shared AudioContext instance to avoid overhead or overlapping contexts.
+   */
+  public playTickWithStyle(
+    style: TickSoundStyle,
+    isTock = false,
+    volumeOverride?: number
+  ): void {
     if (this.masterMuted) return;
     try {
       const ctx = this.ensureContext();
+      if (ctx.state === 'suspended') {
+        return;
+      }
       if (!this.tickGain) {
         this.tickGain = ctx.createGain();
-        this.tickGain.gain.value = this.masterMuted ? 0 : this.tickVolume;
+        this.tickGain.gain.value = this.masterMuted ? 0 : 1;
         this.tickGain.connect(ctx.destination);
       }
 
@@ -273,7 +357,110 @@ class AudioEngine {
 
       const now = ctx.currentTime;
 
-      // 1. Crisp escapement transient (bandpass noise burst)
+      if (style === 'digital-futuristic') {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(isTock ? 1480 : 1760, now);
+        osc.frequency.exponentialRampToValueAtTime(isTock ? 920 : 1120, now + 0.028);
+        g.gain.setValueAtTime(vol * 0.28, now);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.036);
+        osc.connect(g);
+        g.connect(this.tickGain);
+        osc.start(now);
+        osc.stop(now + 0.042);
+        return;
+      }
+
+      if (style === 'subtle-metallic') {
+        const noiseSrc = ctx.createBufferSource();
+        noiseSrc.buffer = this.getNoiseBuffer(ctx);
+        const hp = ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.setValueAtTime(isTock ? 3800 : 4400, now);
+        const nGain = ctx.createGain();
+        nGain.gain.setValueAtTime(vol * 0.26, now);
+        nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.018);
+        noiseSrc.connect(hp);
+        hp.connect(nGain);
+        nGain.connect(this.tickGain);
+        noiseSrc.start(now);
+        noiseSrc.stop(now + 0.022);
+
+        const osc = ctx.createOscillator();
+        const oGain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(isTock ? 2200 : 2650, now);
+        oGain.gain.setValueAtTime(vol * 0.14, now);
+        oGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.016);
+        osc.connect(oGain);
+        oGain.connect(this.tickGain);
+        osc.start(now);
+        osc.stop(now + 0.02);
+        return;
+      }
+
+      if (style === 'classic-analog') {
+        const noiseSrc = ctx.createBufferSource();
+        noiseSrc.buffer = this.getNoiseBuffer(ctx);
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(isTock ? 1650 : 2150, now);
+        bp.Q.setValueAtTime(3.6, now);
+        const nGain = ctx.createGain();
+        nGain.gain.setValueAtTime(vol * 0.42, now);
+        nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.024);
+        noiseSrc.connect(bp);
+        bp.connect(nGain);
+        nGain.connect(this.tickGain);
+        noiseSrc.start(now);
+        noiseSrc.stop(now + 0.032);
+
+        const osc = ctx.createOscillator();
+        const oGain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(isTock ? 690 : 860, now);
+        osc.frequency.exponentialRampToValueAtTime(isTock ? 220 : 280, now + 0.022);
+        oGain.gain.setValueAtTime(vol * 0.28, now);
+        oGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.028);
+        osc.connect(oGain);
+        oGain.connect(this.tickGain);
+        osc.start(now);
+        osc.stop(now + 0.032);
+        return;
+      }
+
+      if (style === 'deep-mechanical') {
+        const noiseSrc = ctx.createBufferSource();
+        noiseSrc.buffer = this.getNoiseBuffer(ctx);
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(isTock ? 1280 : 1580, now);
+        bp.Q.setValueAtTime(2.8, now);
+        const nGain = ctx.createGain();
+        nGain.gain.setValueAtTime(vol * 0.55, now);
+        nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.04);
+        noiseSrc.connect(bp);
+        bp.connect(nGain);
+        nGain.connect(this.tickGain);
+        noiseSrc.start(now);
+        noiseSrc.stop(now + 0.05);
+
+        const sub = ctx.createOscillator();
+        const sGain = ctx.createGain();
+        sub.type = 'triangle';
+        sub.frequency.setValueAtTime(isTock ? 210 : 250, now);
+        sub.frequency.exponentialRampToValueAtTime(52, now + 0.052);
+        sGain.gain.setValueAtTime(vol * 0.34, now);
+        sGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.06);
+        sub.connect(sGain);
+        sGain.connect(this.tickGain);
+        sub.start(now);
+        sub.stop(now + 0.068);
+        return;
+      }
+
+      // Default: 'dark-cinematic' Doomsday ticking
       const noiseSrc = ctx.createBufferSource();
       noiseSrc.buffer = this.getNoiseBuffer(ctx);
       const bp = ctx.createBiquadFilter();
@@ -291,7 +478,6 @@ class AudioEngine {
       noiseSrc.start(now);
       noiseSrc.stop(now + 0.045);
 
-      // 2. Brass/steel tooth strike resonance
       const osc = ctx.createOscillator();
       const oGain = ctx.createGain();
       osc.type = 'triangle';
@@ -306,20 +492,19 @@ class AudioEngine {
       osc.start(now);
       osc.stop(now + 0.032);
 
-      // 3. Subtle deep suspenseful chronometer body thump
       const sub = ctx.createOscillator();
       const sGain = ctx.createGain();
       sub.type = 'sine';
       sub.frequency.setValueAtTime(isTock ? 145 : 175, now);
-      sub.frequency.exponentialRampToValueAtTime(58, now + 0.038);
+      sub.frequency.exponentialRampToValueAtTime(52, now + 0.046);
 
-      sGain.gain.setValueAtTime(vol * 0.2, now);
-      sGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.045);
+      sGain.gain.setValueAtTime(vol * 0.26, now);
+      sGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.056);
 
       sub.connect(sGain);
       sGain.connect(this.tickGain);
       sub.start(now);
-      sub.stop(now + 0.05);
+      sub.stop(now + 0.064);
     } catch {
       // Ignore if AudioContext cannot start prior to user gesture
     }

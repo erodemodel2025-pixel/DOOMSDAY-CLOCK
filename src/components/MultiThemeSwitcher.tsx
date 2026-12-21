@@ -50,7 +50,7 @@ export const MultiThemeSwitcher: React.FC<MultiThemeSwitcherProps> = ({
               isLightSurface ? 'text-red-700' : 'text-red-400'
             }`}
           >
-            10 Theme Universes · {CINEMATIC_THEMES.length} Distinct Experiences
+            {CINEMATIC_THEME_CATEGORIES.length - 1} Categories · {CINEMATIC_THEMES.length} Distinct Experiences
           </p>
           <h2
             className={`mt-1 font-display text-2xl sm:text-3xl font-bold tracking-tight ${
@@ -60,7 +60,7 @@ export const MultiThemeSwitcher: React.FC<MultiThemeSwitcherProps> = ({
             Cinematic Wallpaper & Theme Switcher
           </h2>
           <p className={`mt-1 text-sm ${isLightSurface ? 'text-zinc-600' : 'text-zinc-400'}`}>
-            Switch themes without interrupting the Doomsday Clock, educational briefings, or continuous ticking sound.
+            Switch editions instantly with multiple wallpapers per theme, custom uploads, and live blur or overlay controls.
           </p>
         </div>
 
@@ -196,7 +196,11 @@ export const MultiThemeSwitcher: React.FC<MultiThemeSwitcherProps> = ({
                     >
                       <span>{theme.category}</span>
                       <span aria-hidden="true">·</span>
-                      <span>{theme.isMinimal ? 'Plain Minimal' : '16:9 Artwork'}</span>
+                      <span>
+                        {theme.isMinimal
+                          ? 'Plain Minimal'
+                          : `${theme.wallpapers.length} Wallpapers`}
+                      </span>
                     </div>
                     <h3
                       className={`mt-0.5 font-display text-sm font-bold leading-snug ${
@@ -205,6 +209,11 @@ export const MultiThemeSwitcher: React.FC<MultiThemeSwitcherProps> = ({
                     >
                       {theme.name}
                     </h3>
+                    {!theme.isMinimal && (
+                      <p className="mt-0.5 text-[11px] text-zinc-300/85 truncate">
+                        {theme.subtitle}
+                      </p>
+                    )}
                   </div>
                 </button>
 

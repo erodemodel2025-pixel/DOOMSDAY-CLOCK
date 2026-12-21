@@ -7,6 +7,7 @@ import type {
   GeneralSettings,
   StudioConfig,
   StudioPreset,
+  WallpaperAppearance,
 } from '../types/clock';
 
 const KEYS = {
@@ -22,6 +23,8 @@ const KEYS = {
   customRingtonesMeta: 'meridian_custom_ringtones_meta_v1',
   cinematicThemeId: 'meridian_cinematic_theme_v1',
   favCinematicThemes: 'meridian_fav_cinematic_themes_v1',
+  cinematicWallpaperIndexByTheme: 'meridian_cinematic_wp_idx_v1',
+  wallpaperAppearance: 'meridian_wallpaper_appearance_v1',
 };
 
 export function getDefaultSettings(): GeneralSettings {
@@ -36,6 +39,22 @@ export function getDefaultSettings(): GeneralSettings {
     defaultSnoozeMinutes: 5,
     ambientSoundEnabled: false,
     ambientVolume: 0.35,
+    mainTickEnabled: false,
+    mainTickVolume: 0.45,
+    mainTickStyle: 'classic-analog',
+    doomsdayTickEnabled: false,
+    doomsdayTickVolume: 0.65,
+    doomsdayTickStyle: 'dark-cinematic',
+  };
+}
+
+export function getDefaultWallpaperAppearance(): WallpaperAppearance {
+  return {
+    opacity: 0.65,
+    blurPx: 0,
+    overlayDarkness: 0.68,
+    useCustomWallpaper: false,
+    customWallpaperName: undefined,
   };
 }
 
@@ -218,9 +237,30 @@ export function saveFavCinematicThemes(ids: string[]): void {
   writeJson(KEYS.favCinematicThemes, ids);
 }
 
-// IndexedDB storage for custom uploaded audio blobs (supports up to 10 MB safely)
+export function loadWallpaperIndexMap(): Record<string, number> {
+  const saved = readJson<Record<string, number>>(KEYS.cinematicWallpaperIndexByTheme, {});
+  return saved && typeof saved === 'object' ? saved : {};
+}
+
+export function saveWallpaperIndexMap(map: Record<string, number>): void {
+  writeJson(KEYS.cinematicWallpaperIndexByTheme, map);
+}
+
+export function loadWallpaperAppearance(): WallpaperAppearance {
+  return {
+    ...getDefaultWallpaperAppearance(),
+    ...readJson<Partial<WallpaperAppearance>>(KEYS.wallpaperAppearance, {}),
+  };
+}
+
+export function saveWallpaperAppearance(appearance: WallpaperAppearance): void {
+  writeJson(KEYS.wallpaperAppearance, appearance);
+}
+
+// IndexedDB storage for custom uploaded audio blobs & custom wallpapers
 const IDB_NAME = 'meridian_audio_db';
 const IDB_STORE = 'ringtones';
+const IDB_WALLPAPER_KEY = 'custom_doomsday_wallpaper_v1';
 
 function openAudioDB(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -237,6 +277,36 @@ function openAudioDB(): Promise<IDBDatabase> {
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error ?? new Error('Failed to open audio storage'));
+  });
+}
+
+export async function saveCustomWallpaperBlob(blob: Blob): Promise<void> {
+  const db = await openAudioDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(IDB_STORE, 'readwrite');
+    tx.objectStore(IDB_STORE).put(blob, IDB_WALLPAPER_KEY);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error('Failed to save wallpaper'));
+  });
+}
+
+export async function loadCustomWallpaperBlob(): Promise<Blob | null> {
+  const db = await openAudioDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(IDB_STORE, 'readonly');
+    const req = tx.objectStore(IDB_STORE).get(IDB_WALLPAPER_KEY);
+    req.onsuccess = () => resolve((req.result as Blob | undefined) ?? null);
+    req.onerror = () => reject(req.error ?? new Error('Failed to load wallpaper'));
+  });
+}
+
+export async function deleteCustomWallpaperBlob(): Promise<void> {
+  const db = await openAudioDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(IDB_STORE, 'readwrite');
+    tx.objectStore(IDB_STORE).delete(IDB_WALLPAPER_KEY);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error('Failed to delete wallpaper'));
   });
 }
 

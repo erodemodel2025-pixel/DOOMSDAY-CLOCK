@@ -1,19 +1,22 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
   Eye,
   Film,
+  ImagePlus,
   Maximize2,
   Palette,
   Pause,
   Play,
   RotateCcw,
   Sliders,
+  Trash2,
   Volume2,
   VolumeX,
   Zap,
 } from 'lucide-react';
+import { audioEngine, TICK_SOUND_STYLES } from '../audio/audioEngine';
 import { type CinematicThemeItem } from '../data/cinematicThemes';
 import {
   DOOMSDAY_FAQS,
@@ -24,13 +27,20 @@ import {
   OFFICIAL_BULLETIN_STATUS,
 } from '../data/doomsdayBulletinData';
 import { formatClockStrings } from '../engine/timeEngine';
-import type { DoomsdayConfig, FontFamilyChoice, GeneralSettings } from '../types/clock';
+import type {
+  DoomsdayConfig,
+  FontFamilyChoice,
+  GeneralSettings,
+  TickSoundStyle,
+  WallpaperAppearance,
+} from '../types/clock';
 import { DoomsdayAnalogMonument } from './DoomsdayAnalogMonument';
 import { DoomsdayClockView } from './DoomsdayClockView';
 import { EpicWallpaperGallery, WallpaperArtwork } from './EpicWallpaperGallery';
 import { FullScreenOverlay } from './FullScreenOverlay';
 import { GlobalThreatMap } from './GlobalThreatMap';
 import { MultiThemeSwitcher } from './MultiThemeSwitcher';
+import { ThemeEffectsOverlay } from './ThemeEffectsOverlay';
 
 interface DoomsdayFinalSecondViewProps {
   nowMs: number;
@@ -39,20 +49,30 @@ interface DoomsdayFinalSecondViewProps {
   onUpdateDoomsdayConfig: (patch: Partial<DoomsdayConfig>) => void;
   onResetDoomsdayConfig: () => void;
   onReplayIntro: () => void;
-  // Multi-theme state
+  // Multi-theme & wallpaper customization state
   activeTheme: CinematicThemeItem;
   favoriteThemeIds: string[];
   onSelectTheme: (themeId: string) => void;
   onToggleFavoriteTheme: (themeId: string) => void;
+  activeWallpaperIndex: number;
+  onSelectWallpaperIndex: (index: number) => void;
+  wallpaperAppearance: WallpaperAppearance;
+  onUpdateWallpaperAppearance: (patch: Partial<WallpaperAppearance>) => void;
+  onResetWallpaperAppearance: () => void;
+  customWallpaperUrl: string | null;
+  onUploadCustomWallpaper: (file: File) => Promise<void>;
+  onRemoveCustomWallpaper: () => Promise<void>;
   // Persistent root audio state (independent of route/theme/countdown)
   tickEnabled: boolean;
   tickVolume: number;
+  doomsdayTickStyle: TickSoundStyle;
   ambienceEnabled: boolean;
   ambienceVolume: number;
   masterMuted: boolean;
   tickPulse: boolean;
   onToggleTick: () => void;
   onTickVolumeChange: (v: number) => void;
+  onDoomsdayTickStyleChange: (style: TickSoundStyle) => void;
   onToggleAmbience: () => void;
   onAmbienceVolumeChange: (v: number) => void;
   onToggleMasterMute: () => void;
@@ -99,14 +119,24 @@ export const DoomsdayFinalSecondView: React.FC<DoomsdayFinalSecondViewProps> = (
   favoriteThemeIds,
   onSelectTheme,
   onToggleFavoriteTheme,
+  activeWallpaperIndex,
+  onSelectWallpaperIndex,
+  wallpaperAppearance,
+  onUpdateWallpaperAppearance,
+  onResetWallpaperAppearance,
+  customWallpaperUrl,
+  onUploadCustomWallpaper,
+  onRemoveCustomWallpaper,
   tickEnabled,
   tickVolume,
+  doomsdayTickStyle,
   ambienceEnabled,
   ambienceVolume,
   masterMuted,
   tickPulse,
   onToggleTick,
   onTickVolumeChange,
+  onDoomsdayTickStyleChange,
   onToggleAmbience,
   onAmbienceVolumeChange,
   onToggleMasterMute,
@@ -124,6 +154,8 @@ export const DoomsdayFinalSecondView: React.FC<DoomsdayFinalSecondViewProps> = (
   const [darkEffects, setDarkEffects] = useState(true);
   const [heroWallpaperOverrideId, setHeroWallpaperOverrideId] = useState<string | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [selectedChallengeId, setSelectedChallengeId] = useState(GLOBAL_CHALLENGES[0].id);
   const [timelineFilter, setTimelineFilter] = useState<'all' | 'closer' | 'safer'>('all');
@@ -135,7 +167,7 @@ export const DoomsdayFinalSecondView: React.FC<DoomsdayFinalSecondViewProps> = (
   const accentHex = isLight ? '#dc2626' : activeTheme.accentHex === '#ffffff' ? '#ef4444' : activeTheme.accentHex;
   const headingFont = getThemeFontClass(activeTheme.fontFamily);
 
-  // Use custom gallery override if chosen after selecting a theme, otherwise activeTheme.imageUrl
+  // Use custom uploaded wallpaper, archival override, or active theme's selected wallpaper variation
   const heroWallpaperObj = useMemo(() => {
     if (heroWallpaperOverrideId) {
       return EPIC_WALLPAPERS.find((w) => w.id === heroWallpaperOverrideId) ?? null;
@@ -143,9 +175,38 @@ export const DoomsdayFinalSecondView: React.FC<DoomsdayFinalSecondViewProps> = (
     return null;
   }, [heroWallpaperOverrideId]);
 
-  const effectiveHeroImageUrl = isMinimal
-    ? null
-    : heroWallpaperObj?.imageUrl ?? activeTheme.imageUrl;
+  const themeWallpaperOption =
+    activeTheme.wallpapers.length > 0
+      ? activeTheme.wallpapers[activeWallpaperIndex % activeTheme.wallpapers.length]
+      : null;
+
+  const effectiveHeroImageUrl =
+    wallpaperAppearance.useCustomWallpaper && customWallpaperUrl
+      ? customWallpaperUrl
+      : isMinimal
+        ? null
+        : heroWallpaperObj?.imageUrl ?? themeWallpaperOption?.imageUrl ?? activeTheme.imageUrl;
+
+  const handleCustomFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setUploadError('Please choose an image file (JPG, PNG, or WebP).');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setUploadError('Image must be 10 MB or smaller.');
+      return;
+    }
+    setUploadError(null);
+    setHeroWallpaperOverrideId(null);
+    try {
+      await onUploadCustomWallpaper(file);
+    } catch {
+      setUploadError('Could not save this image locally. Try another file.');
+    }
+  };
 
   const wpRedCity = EPIC_WALLPAPERS[1];
   const wpEarth = EPIC_WALLPAPERS[2];
@@ -328,10 +389,10 @@ export const DoomsdayFinalSecondView: React.FC<DoomsdayFinalSecondViewProps> = (
 
       {/* ================= 1. HERO: DOOMSDAY MONUMENT & PERSISTENT AUDIO + COUNTDOWN ================= */}
       <section id="sec-clock" className={`relative overflow-hidden border-b ${sectionBorderClass}`}>
-        {/* Active Theme Backdrop (Only Minimal themes omit imagery) */}
-        {!isMinimal && (
-          <div className="pointer-events-none absolute inset-0 transition-opacity duration-700">
-            {heroWallpaperObj && !heroWallpaperObj.imageUrl ? (
+        {/* Active Theme Backdrop (Only Minimal themes omit imagery unless custom wallpaper uploaded) */}
+        {(!isMinimal || (wallpaperAppearance.useCustomWallpaper && customWallpaperUrl)) && (
+          <div className="pointer-events-none absolute inset-0 overflow-hidden transition-opacity duration-700">
+            {heroWallpaperObj && !heroWallpaperObj.imageUrl && !(wallpaperAppearance.useCustomWallpaper && customWallpaperUrl) ? (
               <WallpaperArtwork wallpaper={heroWallpaperObj} className="opacity-45" />
             ) : (
               effectiveHeroImageUrl && (
@@ -340,16 +401,34 @@ export const DoomsdayFinalSecondView: React.FC<DoomsdayFinalSecondViewProps> = (
                   src={effectiveHeroImageUrl}
                   alt={activeTheme.name}
                   referrerPolicy="no-referrer"
-                  className="h-full w-full object-cover opacity-50 transition-opacity duration-700"
+                  className="h-full w-full object-cover transition-all duration-700"
+                  style={{
+                    opacity: wallpaperAppearance.opacity,
+                    filter:
+                      wallpaperAppearance.blurPx > 0
+                        ? `blur(${wallpaperAppearance.blurPx}px)`
+                        : undefined,
+                    transform: wallpaperAppearance.blurPx > 0 ? 'scale(1.06)' : undefined,
+                  }}
                 />
               )
             )}
             <div
-              className="absolute inset-0"
+              className="absolute inset-0 transition-all duration-500"
               style={{
-                background: `radial-gradient(circle at 46% 42%, ${activeTheme.glowRgba} 0%, rgba(5, 5, 7, 0.80) 58%, rgba(5, 5, 7, 0.98) 100%)`,
+                background: isLight
+                  ? `linear-gradient(to bottom, rgba(255,255,255,${Math.max(0.55, wallpaperAppearance.overlayDarkness)}), rgba(255,255,255,0.92))`
+                  : `radial-gradient(circle at 46% 42%, ${activeTheme.glowRgba} 0%, rgba(5, 5, 7, ${wallpaperAppearance.overlayDarkness}) 58%, rgba(5, 5, 7, ${Math.min(0.98, wallpaperAppearance.overlayDarkness + 0.22)}) 100%)`,
               }}
             />
+            {darkEffects && !isMinimal && (
+              <ThemeEffectsOverlay
+                effectStyle={activeTheme.effectStyle}
+                accentHex={activeTheme.accentHex}
+                secondaryHex={activeTheme.secondaryHex}
+                reducedMotion={settings.reducedMotion}
+              />
+            )}
           </div>
         )}
 
@@ -421,8 +500,17 @@ export const DoomsdayFinalSecondView: React.FC<DoomsdayFinalSecondViewProps> = (
                     </p>
                   </div>
                   <span
-                    className="font-mono text-2xl sm:text-3xl font-bold tabular-nums"
-                    style={{ color: countdownRemainingSec <= 10 && countdownRunning ? '#ef4444' : isLight ? '#09090b' : '#ffffff' }}
+                    className={`font-mono text-2xl sm:text-3xl font-bold tabular-nums transition-all duration-300 ${
+                      !isLight ? activeTheme.countdownGlowClass : ''
+                    }`}
+                    style={{
+                      color:
+                        countdownRemainingSec <= 10 && countdownRunning
+                          ? '#ef4444'
+                          : isLight
+                            ? '#09090b'
+                            : '#ffffff',
+                    }}
                   >
                     {formatHms(countdownRemainingSec)}
                   </span>
@@ -560,18 +648,39 @@ export const DoomsdayFinalSecondView: React.FC<DoomsdayFinalSecondViewProps> = (
                     <div className="flex items-center gap-2">
                       <input
                         type="range"
-                        min={0.05}
+                        min={0}
                         max={1}
                         step={0.05}
                         value={tickVolume}
                         onChange={(e) => onTickVolumeChange(Number(e.target.value))}
-                        aria-label="Mechanical clock ticking volume"
+                        aria-label="Doomsday clock ticking volume"
                         className="w-full accent-red-500"
                       />
                       <span className={`font-mono text-[11px] w-8 text-right ${mutedTextClass}`}>
                         {Math.round(tickVolume * 100)}%
                       </span>
                     </div>
+                    <select
+                      aria-label="Doomsday ticking sound style"
+                      value={doomsdayTickStyle}
+                      onChange={(e) => {
+                        const style = e.target.value as TickSoundStyle;
+                        audioEngine.unlockAudio();
+                        onDoomsdayTickStyleChange(style);
+                        audioEngine.playTickWithStyle(style, false, Math.max(0.25, tickVolume));
+                      }}
+                      className={`w-full rounded-md border px-2.5 py-1.5 text-[11px] font-medium focus:border-red-500 focus:outline-none ${
+                        isLight
+                          ? 'border-zinc-300 bg-white text-zinc-900'
+                          : 'border-zinc-700 bg-zinc-950 text-zinc-100'
+                      }`}
+                    >
+                      {TICK_SOUND_STYLES.map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          {opt.name}
+                        </option>
+                      ))}
+                    </select>
                   </div>
 
                   {/* Crimson Ambience */}
@@ -664,15 +773,210 @@ export const DoomsdayFinalSecondView: React.FC<DoomsdayFinalSecondViewProps> = (
         </div>
       </section>
 
-      {/* ================= 2. 10-UNIVERSE MULTI-THEME SWITCHER ================= */}
+      {/* ================= 2. MULTI-THEME SWITCHER & WALLPAPER CUSTOMIZATION ================= */}
       <section id="sec-themes" className={`border-b ${sectionBorderClass}`}>
-        <div className="mx-auto max-w-7xl px-4 py-14 sm:py-16">
+        <div className="mx-auto max-w-7xl px-4 py-14 sm:py-16 space-y-10">
+          {/* Active Theme Wallpaper Variants & Customization Controls */}
+          <div className={`rounded-2xl border p-5 sm:p-6 space-y-5 ${cardSurfaceClass}`}>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p
+                  className="font-mono text-xs uppercase tracking-[0.2em]"
+                  style={{ color: isLight ? '#b91c1c' : accentHex }}
+                >
+                  Active Edition · {activeTheme.name}
+                </p>
+                <h3
+                  className={`mt-0.5 font-display text-lg font-bold ${
+                    isLight ? 'text-zinc-950' : 'text-white'
+                  }`}
+                >
+                  Wallpaper Customization & Atmosphere
+                </h3>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleCustomFileChange}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                    isLight
+                      ? 'border-zinc-300 bg-zinc-100 text-zinc-900 hover:bg-zinc-200'
+                      : 'border-zinc-700 bg-zinc-900 text-zinc-100 hover:bg-zinc-800'
+                  }`}
+                >
+                  <ImagePlus className="h-3.5 w-3.5" />
+                  <span>Upload Wallpaper</span>
+                </button>
+
+                {customWallpaperUrl && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUploadError(null);
+                      void onRemoveCustomWallpaper();
+                    }}
+                    className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                      isLight
+                        ? 'border-red-300 bg-red-50 text-red-700 hover:bg-red-100'
+                        : 'border-red-500/40 bg-red-950/35 text-red-300 hover:bg-red-900/45'
+                    }`}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>Remove Custom</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHeroWallpaperOverrideId(null);
+                    onResetWallpaperAppearance();
+                  }}
+                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                    isLight
+                      ? 'border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-100'
+                      : 'border-zinc-800 bg-zinc-950 text-zinc-300 hover:text-white'
+                  }`}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>Reset</span>
+                </button>
+              </div>
+            </div>
+
+            {uploadError && (
+              <p className="text-xs font-medium text-red-500">{uploadError}</p>
+            )}
+
+            {/* Theme Multi-Wallpaper Strip */}
+            {!isMinimal && activeTheme.wallpapers.length > 0 && (
+              <div className="space-y-2">
+                <p className={`text-xs font-medium ${mutedTextClass}`}>
+                  Choose a wallpaper for {activeTheme.name}
+                  {wallpaperAppearance.useCustomWallpaper && customWallpaperUrl
+                    ? ` (currently showing custom upload${wallpaperAppearance.customWallpaperName ? `: ${wallpaperAppearance.customWallpaperName}` : ''})`
+                    : ''}
+                </p>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  {activeTheme.wallpapers.map((wp, idx) => {
+                    const selected =
+                      !wallpaperAppearance.useCustomWallpaper &&
+                      !heroWallpaperOverrideId &&
+                      idx === activeWallpaperIndex % activeTheme.wallpapers.length;
+                    return (
+                      <button
+                        key={wp.id}
+                        type="button"
+                        onClick={() => {
+                          setHeroWallpaperOverrideId(null);
+                          onUpdateWallpaperAppearance({ useCustomWallpaper: false });
+                          onSelectWallpaperIndex(idx);
+                          scrollToSection('sec-clock');
+                        }}
+                        className={`group relative aspect-video overflow-hidden rounded-lg border text-left transition-all ${
+                          selected
+                            ? 'border-red-500 ring-2 ring-red-500/35'
+                            : isLight
+                              ? 'border-zinc-200 hover:border-zinc-400'
+                              : 'border-zinc-800 hover:border-zinc-600'
+                        }`}
+                      >
+                        <img
+                          src={wp.imageUrl}
+                          alt={wp.label}
+                          referrerPolicy="no-referrer"
+                          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-transparent" />
+                        <span className="absolute bottom-2 left-2.5 right-2.5 font-display text-xs font-semibold text-white truncate">
+                          {wp.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Appearance Sliders: Opacity, Blur, Overlay Darkness */}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 pt-1">
+              <label className="space-y-1.5 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className={bodyTextClass}>Background Opacity</span>
+                  <span className={`font-mono tabular-nums ${mutedTextClass}`}>
+                    {Math.round(wallpaperAppearance.opacity * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0.1}
+                  max={1}
+                  step={0.05}
+                  value={wallpaperAppearance.opacity}
+                  onChange={(e) =>
+                    onUpdateWallpaperAppearance({ opacity: Number(e.target.value) })
+                  }
+                  className="w-full accent-red-500"
+                />
+              </label>
+
+              <label className="space-y-1.5 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className={bodyTextClass}>Background Blur</span>
+                  <span className={`font-mono tabular-nums ${mutedTextClass}`}>
+                    {wallpaperAppearance.blurPx}px
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={20}
+                  step={1}
+                  value={wallpaperAppearance.blurPx}
+                  onChange={(e) =>
+                    onUpdateWallpaperAppearance({ blurPx: Number(e.target.value) })
+                  }
+                  className="w-full accent-red-500"
+                />
+              </label>
+
+              <label className="space-y-1.5 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className={bodyTextClass}>Overlay Darkness</span>
+                  <span className={`font-mono tabular-nums ${mutedTextClass}`}>
+                    {Math.round(wallpaperAppearance.overlayDarkness * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0.1}
+                  max={0.92}
+                  step={0.02}
+                  value={wallpaperAppearance.overlayDarkness}
+                  onChange={(e) =>
+                    onUpdateWallpaperAppearance({ overlayDarkness: Number(e.target.value) })
+                  }
+                  className="w-full accent-red-500"
+                />
+              </label>
+            </div>
+          </div>
+
           <MultiThemeSwitcher
             activeThemeId={activeTheme.id}
             favoriteThemeIds={favoriteThemeIds}
             isLightSurface={isLight}
             onSelectTheme={(id) => {
               setHeroWallpaperOverrideId(null);
+              onUpdateWallpaperAppearance({ useCustomWallpaper: false });
               onSelectTheme(id);
             }}
             onToggleFavorite={onToggleFavoriteTheme}
@@ -1113,20 +1417,36 @@ export const DoomsdayFinalSecondView: React.FC<DoomsdayFinalSecondViewProps> = (
             isLight ? 'bg-white text-zinc-950' : 'bg-black text-white'
           }`}
         >
-          {!isMinimal && effectiveHeroImageUrl && (
-            <div className="pointer-events-none absolute inset-0">
+          {(!isMinimal || (wallpaperAppearance.useCustomWallpaper && customWallpaperUrl)) && effectiveHeroImageUrl && (
+            <div className="pointer-events-none absolute inset-0 overflow-hidden">
               <img
                 src={effectiveHeroImageUrl}
                 alt={activeTheme.name}
                 referrerPolicy="no-referrer"
-                className="h-full w-full object-cover opacity-35"
+                className="h-full w-full object-cover transition-all duration-700"
+                style={{
+                  opacity: Math.max(0.25, wallpaperAppearance.opacity),
+                  filter:
+                    wallpaperAppearance.blurPx > 0
+                      ? `blur(${wallpaperAppearance.blurPx}px)`
+                      : undefined,
+                  transform: wallpaperAppearance.blurPx > 0 ? 'scale(1.06)' : undefined,
+                }}
               />
               <div
                 className="absolute inset-0"
                 style={{
-                  background: `radial-gradient(circle at center, ${activeTheme.glowRgba} 0%, rgba(0, 0, 0, 0.84) 55%, rgba(0, 0, 0, 0.98) 100%)`,
+                  background: `radial-gradient(circle at center, ${activeTheme.glowRgba} 0%, rgba(0, 0, 0, ${wallpaperAppearance.overlayDarkness}) 55%, rgba(0, 0, 0, ${Math.min(0.98, wallpaperAppearance.overlayDarkness + 0.2)}) 100%)`,
                 }}
               />
+              {darkEffects && !isMinimal && (
+                <ThemeEffectsOverlay
+                  effectStyle={activeTheme.effectStyle}
+                  accentHex={activeTheme.accentHex}
+                  secondaryHex={activeTheme.secondaryHex}
+                  reducedMotion={settings.reducedMotion}
+                />
+              )}
             </div>
           )}
 
